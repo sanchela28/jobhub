@@ -9,7 +9,7 @@ import { fetchJSearch } from './sources/jsearch.js';
 import { fetchJooble } from './sources/jooble.js';
 import { fetchRemotive } from './sources/remotive.js';
 import { fetchRemoteOK } from './sources/remoteok.js';
-import { dedupe, sortByDate } from './normalize.js';
+import { dedupe, sortByDate, freshOnly } from './normalize.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -37,6 +37,7 @@ const SOURCES = [
   { name: 'RemoteOK', fn: fetchRemoteOK, paginated: false, locationSensitive: false },
 ];
 const MAX_CITIES = 5;
+const MAX_AGE_DAYS = 30; // hide postings older than this, regardless of UI filter
 
 // Which key-gated sources are switched on (drives the UI banner).
 function keyStatus() {
@@ -90,7 +91,7 @@ async function getJobs({ q, location, remote, page = 1 }) {
   });
 
   if (remote) jobs = jobs.filter((j) => j.remote);
-  jobs = sortByDate(dedupe(jobs));
+  jobs = sortByDate(dedupe(freshOnly(jobs, MAX_AGE_DAYS)));
 
   const data = {
     count: jobs.length,

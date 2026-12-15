@@ -39,6 +39,19 @@ export function dedupe(jobs) {
   return out;
 }
 
+// Drop jobs with a known date older than `days`. Jobs with no/invalid date are
+// kept (we can't tell their age, so we don't throw away listings) and sink to the
+// bottom via sortByDate.
+export function freshOnly(jobs, days = 30) {
+  const cutoff = Date.now() - days * 86400000;
+  return jobs.filter((j) => {
+    if (!j.postedAt) return true;
+    const t = Date.parse(j.postedAt);
+    if (Number.isNaN(t)) return true;
+    return t >= cutoff;
+  });
+}
+
 // Newest first; jobs without a date sink to the bottom.
 export function sortByDate(jobs) {
   return jobs.sort((a, b) => {
