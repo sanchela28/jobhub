@@ -93,6 +93,31 @@ export function formatDesc(text) {
   return blocks;
 }
 
+// Parse a required-experience range from job text ("5-8 yrs", "5+ years", "min 5 years").
+export function parseExpRange(text = '') {
+  const t = text.toLowerCase();
+  let m = t.match(/(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(?:\+)?\s*(?:years|year|yrs|yr)/);
+  if (m) return { min: +m[1], max: +m[2] };
+  m = t.match(/(\d{1,2})\s*\+\s*(?:years|year|yrs|yr)/);
+  if (m) return { min: +m[1], max: null };
+  m = t.match(/(?:min(?:imum)?|at least)\s*(\d{1,2})\s*(?:years|year|yrs|yr)/);
+  if (m) return { min: +m[1], max: null };
+  m = t.match(/(\d{1,2})\s*(?:years|year|yrs|yr)/);
+  if (m) return { min: +m[1], max: +m[1] };
+  return null;
+}
+
+// A job matches a selected years value if its stated range includes it.
+// Jobs with no stated experience are kept (not excluded), so results aren't lost.
+export function expMatches(job, years) {
+  if (years === 'any' || years === '' || years == null) return true;
+  const E = Number(years);
+  const r = parseExpRange(`${job.title} ${job.description || ''}`);
+  if (!r) return true;
+  if (r.max == null) return E >= r.min;
+  return E >= r.min && E <= r.max;
+}
+
 export function cachedAgo(ts) {
   const mins = Math.floor((Date.now() - ts) / 60000);
   if (mins < 1) return 'just now';

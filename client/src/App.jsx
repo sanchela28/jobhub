@@ -1,35 +1,20 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { fetchJobs } from './api.js';
-import { categoryOf, CATEGORY_NAMES, parseAnnualINR, matchScore, cachedAgo } from './util.js';
-import { DEFAULT_SKILLS, STATUSES } from './profile.js';
-import FilterBar from './components/FilterBar.jsx';
+import { categoryOf, CATEGORY_NAMES, parseAnnualINR, matchScore, cachedAgo, expMatches } from './util.js';
+import { DEFAULT_SKILLS } from './profile.js';
+import SearchBar from './components/SearchBar.jsx';
+import FilterSidebar from './components/FilterSidebar.jsx';
 import JobListItem from './components/JobListItem.jsx';
 import JobDetails from './components/JobDetails.jsx';
-
-const ROLE_PRESETS = [
-  ['Full Stack', 'Full Stack Developer'],
-  ['MERN', 'MERN Stack Developer'],
-  ['React', 'React Developer'],
-  ['Node', 'Node.js Developer'],
-  ['Vue', 'Vue.js Developer'],
-];
-const CITY_PRESETS = ['Pune', 'Remote', 'Mumbai', 'Ahmedabad', 'Surat', 'Hyderabad', 'Bengaluru'];
-
-// Selected city chips -> the location string sent to the proxy (Remote -> India-wide).
-function citiesToParam(cities) {
-  const locs = [...new Set(cities.map((c) => (c === 'Remote' ? 'India' : c)).filter(Boolean))];
-  return (locs.length ? locs : ['India']).join(',');
-}
 
 const TRACKER_KEY = 'jobhub.tracker.v1';
 const SKILLS_KEY = 'jobhub.skills.v1';
 const OLD_SAVED_KEY = 'jobhub.saved.v1';
 const DEFAULT_FILTERS = {
-  date: 'any',
+  freshness: 'any',
   workplace: 'any',
-  experience: 'any',
-  jobType: 'any',
   category: 'All',
+  jobType: 'any',
   salary: 'any',
   source: 'All',
 };
@@ -51,7 +36,6 @@ function loadTracker() {
   } catch {
     /* ignore */
   }
-  // Migrate the old saved list into the tracker as "interested".
   try {
     const old = JSON.parse(localStorage.getItem(OLD_SAVED_KEY)) || [];
     const migrated = {};
@@ -62,13 +46,13 @@ function loadTracker() {
   }
 }
 
-// filter helpers
-function expLevel(title = '') {
-  const t = title.toLowerCase();
-  if (/\b(intern|internship|trainee|graduate|fresher|entry|junior|jr\.?)\b/.test(t)) return 'entry';
-  if (/\b(senior|sr\.?|lead|principal|staff|architect|manager|head|director)\b/.test(t)) return 'senior';
-  return 'mid';
+const cleanKeywords = (s) => s.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+const parseLocations = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
+function citiesToParam(cities) {
+  const locs = [...new Set(cities.map((c) => (/^remote$/i.test(c) ? 'India' : c)).filter(Boolean))];
+  return (locs.length ? locs : ['India']).join(',');
 }
+
 function empType(job) {
   const s = (job.employmentType || '').toLowerCase();
   if (/intern/.test(s)) return 'internship';
@@ -85,8 +69,10 @@ function withinDays(postedAt, days) {
 }
 
 export default function App() {
-  const [q, setQ] = useState('Full Stack Developer');
-  const [cities, setCities] = useState(['Pune']);
+  const [keywords, setKeywords] = useState('Full Stack Developer, React, Node');
+  const [exp, setExp] = useState('5');
+  const [locationsText, setLocationsText] = useState('Pune, Mumbai');
+  const [cities, setCities] = useState(['Pune', 'Mumbai']);
 
   const [jobs, setJobs] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -96,10 +82,11 @@ export default function App() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
 
-  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, experience: 'senior', date: '1' });
-  const [sortMode, setSortMode] = useState('match'); // 'match' | 'latest'
-  const [tab, setTab] = useState('all'); // 'all' | 'tracker'
+  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, freshness: '1' });
+  const [sortMode, setSortMode] = useState('match');
+  const [tab, setTab] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
+  const [showFilters, setShowFilters] = useState(false); // mobile toggle
 
   const [prevVisit, setPrevVisit] = useState(0);
   const [tracker, setTracker] = useState(loadTracker);
@@ -109,7 +96,7 @@ export default function App() {
 
   const run = useCallback(
     async (override = {}) => {
-      const qq = override.q ?? q;
+      const qq = override.q ?? cleanKeywords(keywords);
       const loc = citiesToParam(override.cities ?? cities);
       setLoading(true);
       setError('');
@@ -125,24 +112,14 @@ export default function App() {
         setLoading(false);
       }
     },
-    [q, cities]
+    [keywords, cities]
   );
-
-  const pickRole = (val) => {
-    setQ(val);
-    run({ q: val });
-  };
-  const toggleCity = (label) => {
-    const next = cities.includes(label) ? cities.filter((c) => c !== label) : [...cities, label];
-    setCities(next);
-    run({ cities: next });
-  };
 
   const loadMore = useCallback(async () => {
     const next = page + 1;
     setLoadingMore(true);
     try {
-      const result = await fetchJobs({ q, location: citiesToParam(cities), page: next });
+      const result = await fetchJobs({ q: cleanKeywords(keywords), location: citiesToParam(cities), page: next });
       setJobs((prev) => {
         const ids = new Set(prev.map((j) => j.id));
         const fresh = result.jobs.filter((j) => !ids.has(j.id));
@@ -156,11 +133,17 @@ export default function App() {
     } finally {
       setLoadingMore(false);
     }
-  }, [q, cities, page]);
+  }, [keywords, cities, page]);
+
+  const onSearch = () => {
+    const cs = parseLocations(locationsText);
+    const eff = cs.length ? cs : ['India'];
+    setCities(eff);
+    run({ q: cleanKeywords(keywords), cities: eff });
+  };
 
   useEffect(() => {
     run();
-    // Record this visit; keep the previous one as the "new since" baseline.
     const prev = Number(localStorage.getItem('jobhub.lastVisit.v1')) || 0;
     setPrevVisit(prev);
     localStorage.setItem('jobhub.lastVisit.v1', String(Date.now()));
@@ -174,7 +157,6 @@ export default function App() {
     localStorage.setItem(SKILLS_KEY, JSON.stringify(skills));
   }, [skills]);
 
-  // --- tracker actions ---
   const statusOf = (id) => tracker[id]?.status || null;
   const setStatus = (job, status) =>
     setTracker((prev) => {
@@ -183,12 +165,6 @@ export default function App() {
       else next[job.id] = { job, status, date: Date.now() };
       return next;
     });
-  const quickToggle = (job) => setStatus(job, statusOf(job.id) ? 'none' : 'interested');
-
-  const onSubmit = (e) => {
-    e.preventDefault();
-    run();
-  };
 
   const sources = meta?.sources || [];
   const baseList = tab === 'tracker' ? Object.values(tracker).map((e) => e.job) : jobs;
@@ -198,18 +174,15 @@ export default function App() {
     return CATEGORY_NAMES.filter((c) => present.has(c));
   }, [baseList]);
 
-  const onlyRemote = tab === 'all' && cities.length > 0 && cities.every((c) => c === 'Remote');
-
   const list = useMemo(() => {
     let arr = baseList.filter((j) => {
-      if (onlyRemote && !j.remote) return false;
       if (filters.source !== 'All' && j.source !== filters.source) return false;
       if (filters.category !== 'All' && categoryOf(j) !== filters.category) return false;
       if (filters.workplace === 'remote' && !j.remote) return false;
       if (filters.workplace === 'onsite' && j.remote) return false;
-      if (filters.experience !== 'any' && expLevel(j.title) !== filters.experience) return false;
       if (filters.jobType !== 'any' && empType(j) !== filters.jobType) return false;
-      if (filters.date !== 'any' && !withinDays(j.postedAt, Number(filters.date))) return false;
+      if (filters.freshness !== 'any' && !withinDays(j.postedAt, Number(filters.freshness))) return false;
+      if (!expMatches(j, exp)) return false;
       if (filters.salary !== 'any') {
         if (filters.salary === 'disclosed') {
           if (!j.salary) return false;
@@ -220,7 +193,6 @@ export default function App() {
       }
       return true;
     });
-    // decorate with match score + "new since last visit"
     arr = arr.map((j) => {
       const m = matchScore(j, skills);
       const isNew = prevVisit > 0 && j.postedAt && Date.parse(j.postedAt) > prevVisit;
@@ -228,7 +200,7 @@ export default function App() {
     });
     if (sortMode === 'match') arr = [...arr].sort((a, b) => (b._score ?? -1) - (a._score ?? -1));
     return arr;
-  }, [baseList, filters, skills, sortMode, onlyRemote, prevVisit]);
+  }, [baseList, filters, skills, sortMode, prevVisit, exp]);
 
   const newCount = list.filter((j) => j._isNew).length;
 
@@ -245,10 +217,7 @@ export default function App() {
     setShowSkills(true);
   };
   const saveSkills = () => {
-    const arr = skillsDraft
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const arr = skillsDraft.split(',').map((s) => s.trim()).filter(Boolean);
     setSkills(arr.length ? arr : DEFAULT_SKILLS);
     setShowSkills(false);
   };
@@ -259,35 +228,16 @@ export default function App() {
         <div className="brand">
           Job<span>Hub</span>
         </div>
-        <form className="search" onSubmit={onSubmit}>
-          <input type="text" placeholder="Title, skill or company" value={q} onChange={(e) => setQ(e.target.value)} />
-          <button type="submit">Search</button>
-        </form>
+        <SearchBar
+          keywords={keywords}
+          setKeywords={setKeywords}
+          exp={exp}
+          setExp={setExp}
+          locations={locationsText}
+          setLocations={setLocationsText}
+          onSearch={onSearch}
+        />
       </header>
-
-      <div className="presets">
-        <div className="preset-group">
-          <span className="pg-label">Role</span>
-          {ROLE_PRESETS.map(([label, val]) => (
-            <button key={val} className={`preset ${q === val ? 'on' : ''}`} onClick={() => pickRole(val)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="preset-group">
-          <span className="pg-label">City</span>
-          {CITY_PRESETS.map((label) => (
-            <button
-              key={label}
-              className={`preset ${cities.includes(label) ? 'on' : ''}`}
-              onClick={() => toggleCity(label)}
-            >
-              {label}
-            </button>
-          ))}
-          <span className="pg-hint">pick multiple</span>
-        </div>
-      </div>
 
       <div className="tabs-row">
         <div className="tabs">
@@ -298,9 +248,14 @@ export default function App() {
             Tracker ({trackerCount})
           </button>
         </div>
-        <button className="skills-btn" onClick={openSkills}>
-          ⚙ Your skills ({skills.length})
-        </button>
+        <div className="tabs-right">
+          <button className="filters-toggle" onClick={() => setShowFilters((s) => !s)}>
+            ☰ Filters
+          </button>
+          <button className="skills-btn" onClick={openSkills}>
+            ⚙ Skills ({skills.length})
+          </button>
+        </div>
       </div>
 
       {showSkills && (
@@ -319,19 +274,6 @@ export default function App() {
         </div>
       )}
 
-      <FilterBar
-        filters={filters}
-        setFilters={setFilters}
-        sources={sources}
-        categories={availableCategories}
-        onReset={() => setFilters(DEFAULT_FILTERS)}
-      />
-
-      {meta?.keyStatus && tab === 'all' && !meta.keyStatus['Google Jobs'] && (
-        <div className="notice">
-          Add free API keys in <code>server/.env</code> (JSearch, Jooble, Adzuna) to unlock big-board India jobs.
-        </div>
-      )}
       {meta?.errors?.length > 0 && (
         <div className="notice warn">
           Some sources failed: {[...new Set(meta.errors.map((e) => e.source))].join(', ')}
@@ -348,54 +290,62 @@ export default function App() {
 
       {loading && <div className="state">Loading jobs…</div>}
       {error && <div className="state error">⚠ {error}</div>}
-      {!loading && !error && list.length === 0 && (
-        <div className="state">
-          {tab === 'tracker' ? 'No tracked jobs yet. Use “+ Track” or the Status buttons on a job.' : 'No jobs match these filters.'}
-        </div>
-      )}
 
-      {!loading && list.length > 0 && (
-        <div className="split">
-          <div className="list">
-            <div className="list-head">
-              <span>
-                {list.length} result{list.length !== 1 ? 's' : ''}
-                {newCount > 0 && <span className="new-count"> · {newCount} new</span>}
-              </span>
-              <span className="sort-toggle">
-                <button className={sortMode === 'match' ? 'on' : ''} onClick={() => setSortMode('match')}>
-                  Best match
-                </button>
-                <button className={sortMode === 'latest' ? 'on' : ''} onClick={() => setSortMode('latest')}>
-                  Latest
-                </button>
-              </span>
+      <div className={`layout ${showFilters ? 'show-filters' : ''}`}>
+        <FilterSidebar
+          filters={filters}
+          setFilters={setFilters}
+          sources={sources}
+          categories={availableCategories}
+          onReset={() => setFilters(DEFAULT_FILTERS)}
+        />
+
+        <div className="list">
+          <div className="list-head">
+            <span>
+              {list.length} result{list.length !== 1 ? 's' : ''}
+              {newCount > 0 && <span className="new-count"> · {newCount} new</span>}
+            </span>
+            <span className="sort-toggle">
+              <button className={sortMode === 'match' ? 'on' : ''} onClick={() => setSortMode('match')}>
+                Best match
+              </button>
+              <button className={sortMode === 'latest' ? 'on' : ''} onClick={() => setSortMode('latest')}>
+                Latest
+              </button>
+            </span>
+          </div>
+
+          {!loading && list.length === 0 && (
+            <div className="state small">
+              {tab === 'tracker' ? 'No tracked jobs yet.' : 'No jobs match these filters. Try a wider freshness or fewer filters.'}
             </div>
-            {list.map((job) => (
-              <JobListItem
-                key={job.id}
-                job={job}
-                active={job.id === selectedId}
-                status={statusOf(job.id)}
-                onSelect={(j) => setSelectedId(j.id)}
-                onQuickToggle={quickToggle}
-              />
-            ))}
+          )}
 
-            {tab === 'all' && hasMore && (
-              <div className="load-more">
-                <button onClick={loadMore} disabled={loadingMore}>
-                  {loadingMore ? 'Loading…' : 'Load more jobs'}
-                </button>
-              </div>
-            )}
-          </div>
+          {list.map((job) => (
+            <JobListItem
+              key={job.id}
+              job={job}
+              active={job.id === selectedId}
+              status={statusOf(job.id)}
+              onSelect={(j) => setSelectedId(j.id)}
+              onQuickToggle={(j) => setStatus(j, statusOf(j.id) ? 'none' : 'interested')}
+            />
+          ))}
 
-          <div className="detail-col">
-            <JobDetails job={selected} status={selected ? statusOf(selected.id) : null} onSetStatus={setStatus} />
-          </div>
+          {tab === 'all' && hasMore && list.length > 0 && (
+            <div className="load-more">
+              <button onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? 'Loading…' : 'Load more jobs'}
+              </button>
+            </div>
+          )}
         </div>
-      )}
+
+        <div className="detail-col">
+          <JobDetails job={selected} status={selected ? statusOf(selected.id) : null} onSetStatus={setStatus} />
+        </div>
+      </div>
 
       <footer className="foot">Sources: {sources.join(' · ') || '—'}. Aggregated for personal job search.</footer>
     </div>
