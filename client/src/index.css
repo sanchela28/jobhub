@@ -199,6 +199,8 @@ body {
   margin-bottom: 12px;
 }
 .notice.warn { border-left-color: #c47f0a; }
+.notice.cached { border-left-color: var(--green); display: flex; align-items: center; gap: 8px; }
+.link-btn { background: none; border: none; color: var(--accent); font-weight: 700; cursor: pointer; font-size: 13px; padding: 0; text-decoration: underline; }
 .notice code { background: #eef0f2; padding: 1px 5px; border-radius: 4px; color: var(--text); }
 
 .state { text-align: center; color: var(--muted); padding: 50px 0; font-size: 15px; }

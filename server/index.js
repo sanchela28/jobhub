@@ -28,8 +28,9 @@ const PORT = process.env.PORT || 5080;
 
 // Each source is isolated: one failing never sinks the whole response.
 const SOURCES = [
-  // locationSensitive: queried once per selected city. Others ignore city, queried once.
-  { name: 'Google Jobs', fn: fetchJSearch, paginated: true, locationSensitive: true },
+  // locationSensitive: queried per selected city. costly: scarce quota (JSearch ~200/mo),
+  // so only ever query the FIRST city to conserve calls.
+  { name: 'Google Jobs', fn: fetchJSearch, paginated: true, locationSensitive: true, costly: true },
   { name: 'Jooble', fn: fetchJooble, paginated: true, locationSensitive: true },
   { name: 'Adzuna', fn: fetchAdzuna, paginated: true, locationSensitive: true },
   { name: 'Remotive', fn: fetchRemotive, paginated: false, locationSensitive: false },
@@ -48,7 +49,7 @@ function keyStatus() {
 
 // --- tiny in-memory cache (10 min) so repeat searches are instant & kind to the APIs ---
 const cache = new Map();
-const TTL = 10 * 60 * 1000;
+const TTL = 30 * 60 * 1000;
 
 async function getJobs({ q, location, remote, page = 1 }) {
   const key = JSON.stringify({ q, location, remote, page });
@@ -70,7 +71,8 @@ async function getJobs({ q, location, remote, page = 1 }) {
   const tasks = [];
   for (const s of active) {
     if (s.locationSensitive) {
-      for (const loc of locs) tasks.push({ name: s.name, p: s.fn({ q, location: loc, page }) });
+      const srcLocs = s.costly ? [locs[0]] : locs; // scarce sources: first city only
+      for (const loc of srcLocs) tasks.push({ name: s.name, p: s.fn({ q, location: loc, page }) });
     } else {
       tasks.push({ name: s.name, p: s.fn({ q, location: locs[0], page }) });
     }

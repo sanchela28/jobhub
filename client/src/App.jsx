@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { fetchJobs } from './api.js';
-import { categoryOf, CATEGORY_NAMES, parseAnnualINR, matchScore } from './util.js';
+import { categoryOf, CATEGORY_NAMES, parseAnnualINR, matchScore, cachedAgo } from './util.js';
 import { DEFAULT_SKILLS, STATUSES } from './profile.js';
 import FilterBar from './components/FilterBar.jsx';
 import JobListItem from './components/JobListItem.jsx';
@@ -114,7 +114,7 @@ export default function App() {
       setError('');
       setPage(1);
       try {
-        const result = await fetchJobs({ q: qq, location: loc, page: 1 });
+        const result = await fetchJobs({ q: qq, location: loc, page: 1, force: override.force });
         setJobs(result.jobs);
         setMeta(result);
         setHasMore(result.hasMore);
@@ -325,7 +325,17 @@ export default function App() {
         </div>
       )}
       {meta?.errors?.length > 0 && (
-        <div className="notice warn">Some sources failed: {meta.errors.map((e) => e.source).join(', ')}</div>
+        <div className="notice warn">
+          Some sources failed: {[...new Set(meta.errors.map((e) => e.source))].join(', ')}
+        </div>
+      )}
+      {meta?._cached && tab === 'all' && (
+        <div className="notice cached">
+          Showing saved results from {cachedAgo(meta._cachedAt)} (no API call used).{' '}
+          <button className="link-btn" onClick={() => run({ force: true })}>
+            Refresh
+          </button>
+        </div>
       )}
 
       {loading && <div className="state">Loading jobs…</div>}

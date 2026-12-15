@@ -93,6 +93,14 @@ export function formatDesc(text) {
   return blocks;
 }
 
+export function cachedAgo(ts) {
+  const mins = Math.floor((Date.now() - ts) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  return `${hrs}h ago`;
+}
+
 export function prettyType(raw = '') {
   const s = raw.toLowerCase();
   if (/intern/.test(s)) return 'Internship';
