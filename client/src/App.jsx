@@ -82,7 +82,7 @@ export default function App() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
 
-  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, freshness: '1' });
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [sortMode, setSortMode] = useState('match');
   const [tab, setTab] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
