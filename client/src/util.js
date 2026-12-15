@@ -1,0 +1,117 @@
+// Uniform category across all sources, derived from title + tags.
+const CATEGORY_RULES = [
+  ['Full Stack', /\b(full[\s-]?stack|mern|mean)\b/i],
+  ['Frontend', /\b(front[\s-]?end|react|angular|vue|ui developer|javascript developer)\b/i],
+  ['Backend', /\b(back[\s-]?end|node|java developer|python developer|php|golang|go developer|\.net|spring|django|api developer)\b/i],
+  ['Mobile', /\b(android|ios|react native|flutter|mobile developer)\b/i],
+  ['DevOps / Cloud', /\b(devops|sre|cloud|aws|azure|gcp|kubernetes|docker|infrastructure|platform engineer)\b/i],
+  ['Data / AI', /\b(data scien|data engineer|data analyst|machine learning|\bml\b|\bai\b|nlp|llm|analytics|big data)\b/i],
+  ['QA / Testing', /\b(qa|quality assurance|sdet|test engineer|automation test|tester)\b/i],
+  ['Design', /\b(ux|ui\/ux|product designer|graphic design|figma|\bdesigner\b)\b/i],
+  ['Product / PM', /\b(product manager|project manager|scrum master|program manager|product owner)\b/i],
+  ['Sales', /\b(sales|business development|account executive|\bbdm\b)\b/i],
+  ['Marketing', /\b(marketing|\bseo\b|content writer|social media|growth)\b/i],
+  ['Finance', /\b(account|finance|audit|bookkeep|payroll)\b/i],
+  ['HR', /\b(human resource|\bhr\b|recruit|talent acquisition)\b/i],
+  ['Support', /\b(customer support|customer service|help desk|technical support)\b/i],
+];
+export const CATEGORY_NAMES = CATEGORY_RULES.map((r) => r[0]).concat('Other');
+
+export function categoryOf(job) {
+  const hay = `${job.title || ''} ${(job.tags || []).join(' ')}`;
+  for (const [name, re] of CATEGORY_RULES) if (re.test(hay)) return name;
+  return 'Other';
+}
+
+// Best-effort annual salary in INR; returns null for non-INR or unparseable.
+export function parseAnnualINR(sal = '') {
+  if (!sal) return null;
+  const s = sal.toLowerCase();
+  if (s.includes('$') || s.includes('€') || s.includes('£')) return null; // skip foreign currency
+  let nums = [];
+  if (/lpa|lakh|lac/.test(s)) {
+    const m = s.match(/(\d+(?:\.\d+)?)/g);
+    if (m) nums = m.map((n) => parseFloat(n) * 100000);
+  } else {
+    const m = s.replace(/[,\s]/g, '').match(/\d{4,}/g); // rupee amounts, 4+ digits
+    if (m) nums = m.map((n) => parseInt(n, 10));
+  }
+  return nums.length ? Math.max(...nums) : null;
+}
+
+// Resume match: how many of the user's skills appear in the job.
+export function matchScore(job, skills) {
+  if (!skills || !skills.length) return { score: null, matched: [] };
+  const hay = `${job.title || ''} ${job.company || ''} ${(job.tags || []).join(' ')} ${job.description || ''} ${job.employmentType || ''}`.toLowerCase();
+  const matched = [];
+  for (const skill of skills) {
+    const s = skill.trim();
+    if (!s) continue;
+    const esc = s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`, 'i');
+    if (re.test(hay)) matched.push(skill);
+  }
+  const TARGET = 8; // matching ~8 of your skills reads as a strong (100%) fit
+  const score = Math.min(100, Math.round((matched.length / TARGET) * 100));
+  return { score, matched };
+}
+
+export function scoreColor(score) {
+  if (score == null) return 'gray';
+  if (score >= 70) return 'green';
+  if (score >= 40) return 'amber';
+  return 'gray';
+}
+
+// Turn a flattened description into readable blocks (paragraphs + bullet lists).
+export function formatDesc(text) {
+  if (!text) return [];
+  // Put each bullet on its own line: " • x" and " - X" (dash before a capital/number).
+  const normalized = text
+    .replace(/\s*•\s*/g, '\n• ')
+    .replace(/\s+[-–]\s+(?=[A-Z0-9])/g, '\n- ');
+  const lines = normalized
+    .split(/\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const blocks = [];
+  let curList = null;
+  for (const line of lines) {
+    if (/^[-•]\s+/.test(line)) {
+      const item = line.replace(/^[-•]\s+/, '');
+      if (curList) curList.items.push(item);
+      else {
+        curList = { type: 'ul', items: [item] };
+        blocks.push(curList);
+      }
+    } else {
+      blocks.push({ type: 'p', text: line });
+      curList = null;
+    }
+  }
+  return blocks;
+}
+
+export function prettyType(raw = '') {
+  const s = raw.toLowerCase();
+  if (/intern/.test(s)) return 'Internship';
+  if (/part/.test(s)) return 'Part-time';
+  if (/contract|contractor|temp|freelance/.test(s)) return 'Contract';
+  if (/full/.test(s)) return 'Full-time';
+  return raw.replace(/_/g, ' ');
+}
+
+export function timeAgo(dateStr) {
+  if (!dateStr) return '';
+  const diff = Date.now() - Date.parse(dateStr);
+  if (Number.isNaN(diff)) return '';
+  const hrs = Math.floor(diff / 3600000);
+  if (hrs < 1) return 'just now';
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30);
+  return `${months}mo ago`;
+}

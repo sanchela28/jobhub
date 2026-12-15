@@ -1,0 +1,99 @@
+import { timeAgo, prettyType, scoreColor, formatDesc } from '../util.js';
+import { STATUSES } from '../profile.js';
+
+export default function JobDetails({ job, status, onSetStatus }) {
+  if (!job) {
+    return (
+      <div className="details empty">
+        <p>Select a job from the list to see details.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="details">
+      <div className="d-head">
+        <div className="d-top-row">
+          <span className="src-tag" data-src={job.source}>
+            {job.source}
+          </span>
+          {job._score != null && (
+            <span className={`score score-${scoreColor(job._score)}`}>{job._score}% match</span>
+          )}
+        </div>
+        <h2 className="d-title">{job.title}</h2>
+        <p className="d-company">{job.company}</p>
+        <p className="d-sub">
+          {job.location}
+          {job.postedAt && <> · Posted {timeAgo(job.postedAt)}</>}
+        </p>
+
+        <div className="d-pills">
+          {job.remote ? <span className="pill">Remote</span> : <span className="pill gray">On-site</span>}
+          {job.employmentType && <span className="pill gray">{prettyType(job.employmentType)}</span>}
+          {job.salary && <span className="pill money">{job.salary}</span>}
+        </div>
+
+        <a className="apply-btn" href={job.url} target="_blank" rel="noreferrer noopener">
+          Apply ↗
+        </a>
+
+        {/* Application tracker */}
+        <div className="tracker-row">
+          <span className="tracker-label">Status:</span>
+          {STATUSES.map(([val, label]) => (
+            <button
+              key={val}
+              className={`st-btn st-${val} ${status === val ? 'on' : ''}`}
+              onClick={() => onSetStatus(job, status === val ? 'none' : val)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {job._matched?.length > 0 && (
+        <div className="d-skills">
+          <h4>Matched skills ({job._matched.length})</h4>
+          <div className="skill-tags">
+            {job._matched.map((s) => (
+              <span className="skill-hit" key={s}>
+                {s}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {job.tags?.length > 0 && (
+        <div className="d-tags">
+          {job.tags.slice(0, 10).map((t) => (
+            <span className="tag" key={t}>
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="d-body">
+        <h4>About this job</h4>
+        {job.description ? (
+          formatDesc(job.description).map((block, i) =>
+            block.type === 'ul' ? (
+              <ul key={i}>
+                {block.items.map((it, j) => (
+                  <li key={j}>{it}</li>
+                ))}
+              </ul>
+            ) : (
+              <p key={i}>{block.text}</p>
+            )
+          )
+        ) : (
+          <p className="muted">No description provided by this source. Click “Apply” to view the full posting.</p>
+        )}
+      </div>
+    </div>
+  );
+}

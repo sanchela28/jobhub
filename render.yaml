@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: jobhub
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix client install && npm --prefix client run build
+    startCommand: node server/index.js
+    envVars:
+      - key: RAPIDAPI_KEY
+        sync: false
+      - key: JOOBLE_API_KEY
+        sync: false
+      - key: ADZUNA_APP_ID
+        sync: false
+      - key: ADZUNA_APP_KEY
+        sync: false
