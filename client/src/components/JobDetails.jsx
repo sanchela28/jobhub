@@ -17,6 +17,7 @@ export default function JobDetails({ job, status, onSetStatus }) {
           <span className="src-tag" data-src={job.source}>
             {job.source}
           </span>
+          {job._isNew && <span className="new-badge">NEW</span>}
           {job._score != null && (
             <span className={`score score-${scoreColor(job._score)}`}>{job._score}% match</span>
           )}

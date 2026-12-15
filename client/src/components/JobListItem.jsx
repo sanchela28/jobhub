@@ -5,7 +5,10 @@ export default function JobListItem({ job, active, status, onSelect, onQuickTogg
   return (
     <div className={`list-item ${active ? 'active' : ''}`} onClick={() => onSelect(job)}>
       <div className="li-head">
-        <h3 className="li-title">{job.title}</h3>
+        <h3 className="li-title">
+          {job._isNew && <span className="new-badge">NEW</span>}
+          {job.title}
+        </h3>
         {job._score != null && <span className={`score score-${scoreColor(job._score)}`}>{job._score}%</span>}
       </div>
       <p className="li-company">{job.company}</p>

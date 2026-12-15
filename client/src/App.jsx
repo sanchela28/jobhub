@@ -101,6 +101,7 @@ export default function App() {
   const [tab, setTab] = useState('all'); // 'all' | 'tracker'
   const [selectedId, setSelectedId] = useState(null);
 
+  const [prevVisit, setPrevVisit] = useState(0);
   const [tracker, setTracker] = useState(loadTracker);
   const [skills, setSkills] = useState(loadSkills);
   const [showSkills, setShowSkills] = useState(false);
@@ -159,6 +160,10 @@ export default function App() {
 
   useEffect(() => {
     run();
+    // Record this visit; keep the previous one as the "new since" baseline.
+    const prev = Number(localStorage.getItem('jobhub.lastVisit.v1')) || 0;
+    setPrevVisit(prev);
+    localStorage.setItem('jobhub.lastVisit.v1', String(Date.now()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -215,14 +220,17 @@ export default function App() {
       }
       return true;
     });
-    // decorate with match score
+    // decorate with match score + "new since last visit"
     arr = arr.map((j) => {
       const m = matchScore(j, skills);
-      return { ...j, _score: m.score, _matched: m.matched };
+      const isNew = prevVisit > 0 && j.postedAt && Date.parse(j.postedAt) > prevVisit;
+      return { ...j, _score: m.score, _matched: m.matched, _isNew: isNew };
     });
     if (sortMode === 'match') arr = [...arr].sort((a, b) => (b._score ?? -1) - (a._score ?? -1));
     return arr;
-  }, [baseList, filters, skills, sortMode, onlyRemote]);
+  }, [baseList, filters, skills, sortMode, onlyRemote, prevVisit]);
+
+  const newCount = list.filter((j) => j._isNew).length;
 
   useEffect(() => {
     if (list.length === 0) setSelectedId(null);
@@ -352,6 +360,7 @@ export default function App() {
             <div className="list-head">
               <span>
                 {list.length} result{list.length !== 1 ? 's' : ''}
+                {newCount > 0 && <span className="new-count"> · {newCount} new</span>}
               </span>
               <span className="sort-toggle">
                 <button className={sortMode === 'match' ? 'on' : ''} onClick={() => setSortMode('match')}>
