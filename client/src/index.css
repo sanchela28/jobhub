@@ -19,7 +19,7 @@ body {
   color: var(--text);
 }
 
-.app { max-width: 1160px; margin: 0 auto; padding: 0 16px 50px; }
+.app { max-width: 1160px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 56px) 50px; }
 
 /* top bar */
 .topbar {
