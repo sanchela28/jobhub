@@ -1,4 +1,4 @@
-import { stripHtml } from '../normalize.js';
+import { stripHtml, keywordTokens, matchesAnyKeyword } from '../normalize.js';
 
 // Remotive — remote jobs, free, no key. We keep roles open to India / worldwide.
 export async function fetchRemotive({ q }) {
@@ -8,6 +8,7 @@ export async function fetchRemotive({ q }) {
   const r = await fetch(`https://remotive.com/api/remote-jobs?${params}`);
   if (!r.ok) throw new Error(`remotive ${r.status}`);
   const data = await r.json();
+  const tokens = keywordTokens(q);
 
   return (data.jobs || [])
     .filter((j) => /india|worldwide|anywhere|asia/i.test(j.candidate_required_location || ''))
@@ -24,5 +25,6 @@ export async function fetchRemotive({ q }) {
       postedAt: j.publication_date || null,
       employmentType: j.job_type || '',
       description: stripHtml(j.description).slice(0, 2000),
-    }));
+    }))
+    .filter((j) => matchesAnyKeyword(j, tokens));
 }

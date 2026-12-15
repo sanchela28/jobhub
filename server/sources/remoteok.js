@@ -1,4 +1,4 @@
-import { salaryText, stripHtml } from '../normalize.js';
+import { salaryText, stripHtml, keywordTokens, matchesAnyKeyword } from '../normalize.js';
 
 // RemoteOK — remote jobs, free, no key. First array item is a legal notice (skipped).
 export async function fetchRemoteOK({ q }) {
@@ -8,16 +8,12 @@ export async function fetchRemoteOK({ q }) {
   if (!r.ok) throw new Error(`remoteok ${r.status}`);
   const data = await r.json();
   const jobs = Array.isArray(data) ? data.filter((x) => x && x.id && x.position) : [];
-  const query = (q || '').toLowerCase();
+  const tokens = keywordTokens(q);
 
   return jobs
     .filter((j) => {
       const loc = (j.location || '').toLowerCase();
-      const locOk = loc === '' || /india|worldwide|anywhere|remote|asia/.test(loc);
-      if (!locOk) return false;
-      if (!query) return true;
-      const hay = `${j.position} ${(j.tags || []).join(' ')} ${j.company}`.toLowerCase();
-      return hay.includes(query);
+      return loc === '' || /india|worldwide|anywhere|remote|asia/.test(loc);
     })
     .map((j) => ({
       id: `remoteok-${j.id}`,
@@ -32,5 +28,6 @@ export async function fetchRemoteOK({ q }) {
       postedAt: j.date || null,
       employmentType: '',
       description: stripHtml(j.description).slice(0, 2000),
-    }));
+    }))
+    .filter((j) => matchesAnyKeyword(j, tokens));
 }

@@ -24,6 +24,29 @@ export function salaryText(min, max, cur = '') {
   return '';
 }
 
+// Break a search query into meaningful keyword tokens (drops generic connectors).
+export function keywordTokens(q = '') {
+  const STOP = new Set(['and', 'or', 'the', 'with', 'for', 'in', 'of', 'a', 'an', 'to', 'at', 'on', 'remote', 'jobs', 'job']);
+  return [
+    ...new Set(
+      String(q)
+        .toLowerCase()
+        .split(/[^a-z0-9+#]+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2 && !STOP.has(t))
+    ),
+  ];
+}
+
+// True if the job matches at least one keyword token. Matches the TITLE (and
+// company) only — not the aggregators' category tags, which are noisy (e.g. a
+// "full time" tag would spuriously match the token "full"). No tokens → keep all.
+export function matchesAnyKeyword(job, tokens) {
+  if (!tokens || !tokens.length) return true;
+  const hay = `${job.title || ''} ${job.company || ''}`.toLowerCase();
+  return tokens.some((t) => hay.includes(t));
+}
+
 // Dedupe by title+company (case/space-insensitive). Keeps the first seen.
 export function dedupe(jobs) {
   const seen = new Set();
