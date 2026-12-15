@@ -58,3 +58,4 @@ personal searching thanks to the server's 10-minute cache.
 - Pagination / infinite scroll
 - "New since last visit" badge
 - Deploy: client to Vercel/Netlify, proxy as a serverless function
+# jobhub
