@@ -1,7 +1,14 @@
+import { useState, useEffect } from 'react';
 import { timeAgo, prettyType, scoreColor, formatDesc, daysSince } from '../util.js';
 import { STATUSES, STATUS_LABEL } from '../profile.js';
 
 export default function JobDetails({ job, status, trackedAt, onSetStatus }) {
+  const [askApply, setAskApply] = useState(false);
+  // Reset the "did you apply?" prompt whenever a different job is opened.
+  useEffect(() => {
+    setAskApply(false);
+  }, [job?.id]);
+
   if (!job) {
     return (
       <div className="details empty">
@@ -35,9 +42,41 @@ export default function JobDetails({ job, status, trackedAt, onSetStatus }) {
           {job.salary && <span className="pill money">{job.salary}</span>}
         </div>
 
-        <a className="apply-btn" href={job.url} target="_blank" rel="noreferrer noopener">
-          Apply ↗
+        <a
+          className="apply-btn"
+          href={job.url}
+          target="_blank"
+          rel="noreferrer noopener"
+          onClick={() => {
+            if (status !== 'applied') setAskApply(true);
+          }}
+        >
+          {status === 'applied' ? 'Apply again ↗' : 'Apply ↗'}
         </a>
+
+        {status === 'applied' && (
+          <div className="applied-banner">✓ You’ve applied to this job{trackedAt ? ` · ${daysSince(trackedAt)} ago` : ''}</div>
+        )}
+
+        {askApply && status !== 'applied' && (
+          <div className="apply-prompt">
+            <span className="ap-q">Opened the job page in a new tab. Did you apply?</span>
+            <div className="ap-actions">
+              <button
+                className="ap-yes"
+                onClick={() => {
+                  onSetStatus(job, 'applied');
+                  setAskApply(false);
+                }}
+              >
+                ✓ Yes, mark as Applied
+              </button>
+              <button className="ap-no" onClick={() => setAskApply(false)}>
+                Not yet
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Application tracker */}
         <div className="tracker-row">

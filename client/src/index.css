@@ -448,6 +448,49 @@ body {
   font-size: 14px;
 }
 .apply-btn:hover { background: #084d93; }
+
+/* apply confirmation */
+.applied-banner {
+  margin-top: 12px;
+  background: #e6f6ec;
+  color: var(--green);
+  border: 1px solid #bfe6cc;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.apply-prompt {
+  margin-top: 12px;
+  background: var(--accent-weak);
+  border: 1px solid #bcd6f5;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.apply-prompt .ap-q { font-size: 13px; color: var(--text); font-weight: 600; display: block; margin-bottom: 8px; }
+.apply-prompt .ap-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ap-yes {
+  background: var(--green);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ap-yes:hover { background: #086a2b; }
+.ap-no {
+  background: #fff;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ap-no:hover { border-color: var(--accent); color: var(--accent); }
 .save-outline {
   background: #fff;
   border: 1.5px solid var(--accent);
