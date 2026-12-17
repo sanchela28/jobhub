@@ -499,6 +499,7 @@ export default function App() {
               job={job}
               active={job.id === selectedId}
               status={statusOf(job.id)}
+              trackedAt={tracker[job.id]?.date}
               onSelect={(j) => setSelectedId(j.id)}
               onQuickToggle={(j) => setStatus(j, statusOf(j.id) ? 'none' : 'interested')}
               onHide={tab === 'all' ? hideJob : null}
@@ -515,7 +516,12 @@ export default function App() {
         </div>
 
         <div className="detail-col">
-          <JobDetails job={selected} status={selected ? statusOf(selected.id) : null} onSetStatus={setStatus} />
+          <JobDetails
+            job={selected}
+            status={selected ? statusOf(selected.id) : null}
+            trackedAt={selected ? tracker[selected.id]?.date : null}
+            onSetStatus={setStatus}
+          />
         </div>
       </div>
 

@@ -1,7 +1,7 @@
-import { timeAgo, prettyType, scoreColor, formatDesc } from '../util.js';
-import { STATUSES } from '../profile.js';
+import { timeAgo, prettyType, scoreColor, formatDesc, daysSince } from '../util.js';
+import { STATUSES, STATUS_LABEL } from '../profile.js';
 
-export default function JobDetails({ job, status, onSetStatus }) {
+export default function JobDetails({ job, status, trackedAt, onSetStatus }) {
   if (!job) {
     return (
       <div className="details empty">
@@ -52,6 +52,15 @@ export default function JobDetails({ job, status, onSetStatus }) {
             </button>
           ))}
         </div>
+        {status && trackedAt && (
+          <p className="tracked-note">
+            {STATUS_LABEL[status]} · {daysSince(trackedAt)} ago
+            {(status === 'applied' || status === 'interview') &&
+              Math.floor((Date.now() - trackedAt) / 86400000) >= 7 && (
+                <span className="followup-badge"> ⏰ time to follow up</span>
+              )}
+          </p>
+        )}
       </div>
 
       {job._matched?.length > 0 && (

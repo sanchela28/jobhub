@@ -47,19 +47,44 @@ export function matchesAnyKeyword(job, tokens) {
   return tokens.some((t) => hay.includes(t));
 }
 
-// Dedupe by title+company (case/space-insensitive). Keeps the first seen.
+// Fuzzy-normalize a title: drop bracketed bits (e.g. "(Remote)", "(Pune)"),
+// punctuation and extra spaces, so near-identical titles collapse.
+function normTitle(t) {
+  return String(t || '')
+    .toLowerCase()
+    .replace(/[([{][^)\]}]*[)\]}]/g, ' ') // remove (...) [...] {...}
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Fuzzy-normalize a company: strip common legal suffixes and punctuation so
+// "Acme Pvt Ltd" and "Acme" match. Descriptive words are kept.
+function normCompany(c) {
+  return String(c || '')
+    .toLowerCase()
+    .replace(/\b(pvt|private|ltd|limited|llp|inc|incorporated|llc|corp|corporation|co)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// How "complete" a listing is — used to keep the richer of two duplicates.
+function richness(j) {
+  return (j.salary ? 2 : 0) + (j.description ? Math.min(3, Math.floor(j.description.length / 500)) : 0) + (j.postedAt ? 1 : 0);
+}
+
+// Collapse duplicates that appear across sources with slightly different
+// titles/company spellings. Keeps the most complete record for each.
 export function dedupe(jobs) {
-  const seen = new Set();
-  const out = [];
+  const seen = new Map(); // key -> job
   for (const j of jobs) {
-    const key = `${(j.title || '').toLowerCase().replace(/\s+/g, ' ').trim()}@@${(j.company || '')
-      .toLowerCase()
-      .trim()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(j);
+    const nt = normTitle(j.title);
+    const key = nt ? `${nt}@@${normCompany(j.company)}` : `id:${j.id}`;
+    const existing = seen.get(key);
+    if (!existing || richness(j) > richness(existing)) seen.set(key, j);
   }
-  return out;
+  return [...seen.values()];
 }
 
 // Drop jobs with a known date older than `days`. Jobs with no/invalid date are

@@ -176,6 +176,15 @@ export function prettyType(raw = '') {
   return raw.replace(/_/g, ' ');
 }
 
+// Short "3 days" / "today" from a timestamp (ms). For the tracker.
+export function daysSince(ts) {
+  if (!ts) return '';
+  const d = Math.floor((Date.now() - ts) / 86400000);
+  if (d <= 0) return 'today';
+  if (d === 1) return '1 day';
+  return `${d} days`;
+}
+
 export function timeAgo(dateStr) {
   if (!dateStr) return '';
   const diff = Date.now() - Date.parse(dateStr);

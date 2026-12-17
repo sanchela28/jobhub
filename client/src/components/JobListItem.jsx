@@ -1,7 +1,9 @@
-import { timeAgo, scoreColor } from '../util.js';
+import { timeAgo, scoreColor, daysSince } from '../util.js';
 import { STATUS_LABEL } from '../profile.js';
 
-export default function JobListItem({ job, active, status, onSelect, onQuickToggle, onHide }) {
+export default function JobListItem({ job, active, status, trackedAt, onSelect, onQuickToggle, onHide }) {
+  const days = trackedAt ? Math.floor((Date.now() - trackedAt) / 86400000) : 0;
+  const needsFollowUp = trackedAt && (status === 'applied' || status === 'interview') && days >= 7;
   return (
     <div className={`list-item ${active ? 'active' : ''}`} onClick={() => onSelect(job)}>
       <div className="li-head">
@@ -30,13 +32,18 @@ export default function JobListItem({ job, active, status, onSelect, onQuickTogg
         {job.location}
         {job.remote && <span className="dot-remote"> · Remote</span>}
       </p>
+      {job.salary && <p className="li-salary">💰 {job.salary}</p>}
       <div className="li-meta">
         <span className="src-tag" data-src={job.source}>
           {job.source}
         </span>
         {job.postedAt && <span className="li-time">{timeAgo(job.postedAt)}</span>}
         {status ? (
-          <span className={`status-chip st-${status}`}>{STATUS_LABEL[status]}</span>
+          <>
+            <span className={`status-chip st-${status}`}>{STATUS_LABEL[status]}</span>
+            {trackedAt && <span className="li-tracked">{daysSince(trackedAt)}</span>}
+            {needsFollowUp && <span className="followup-badge">⏰ follow up</span>}
+          </>
         ) : (
           <button
             className="track-quick"
