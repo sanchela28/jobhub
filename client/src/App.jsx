@@ -81,6 +81,19 @@ function downloadFile(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Human "resets in 3h 20m" / "resets in 12 days" from an ISO timestamp.
+function resetsIn(iso) {
+  if (!iso) return '';
+  const ms = Date.parse(iso) - Date.now();
+  if (Number.isNaN(ms) || ms <= 0) return 'now';
+  const mins = Math.round(ms / 60000);
+  if (mins < 60) return `in ${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `in ${hrs}h ${mins % 60}m`;
+  const days = Math.round(hrs / 24);
+  return `in ${days} day${days !== 1 ? 's' : ''}`;
+}
+
 const cleanKeywords = (s) => s.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
 const parseLocations = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
 function citiesToParam(cities) {
@@ -130,6 +143,8 @@ export default function App() {
   const [hidden, setHidden] = useState(loadHidden);
   const [showSkills, setShowSkills] = useState(false);
   const [skillsDraft, setSkillsDraft] = useState('');
+  const [showUsage, setShowUsage] = useState(false);
+  const [usage, setUsage] = useState(null);
 
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
 
@@ -288,6 +303,16 @@ export default function App() {
   const selected = list.find((j) => j.id === selectedId) || null;
   const trackerCount = Object.keys(tracker).length;
 
+  const openUsage = async () => {
+    setShowUsage((s) => !s);
+    try {
+      const r = await fetch('/api/usage');
+      if (r.ok) setUsage(await r.json());
+    } catch {
+      /* ignore */
+    }
+  };
+
   const openSkills = () => {
     setSkillsDraft(skills.join(', '));
     setShowSkills(true);
@@ -338,6 +363,9 @@ export default function App() {
           <button className="filters-toggle" onClick={() => setShowFilters((s) => !s)}>
             ☰ Filters
           </button>
+          <button className="skills-btn" onClick={openUsage}>
+            📊 Quota
+          </button>
           <button className="skills-btn" onClick={openSkills}>
             ⚙ Skills ({skills.length})
           </button>
@@ -357,6 +385,58 @@ export default function App() {
               Reset to resume defaults
             </button>
           </div>
+        </div>
+      )}
+
+      {showUsage && (
+        <div className="usage-panel">
+          <div className="up-head">
+            <strong>API usage today</strong>
+            <button className="link" onClick={() => setShowUsage(false)}>
+              Close
+            </button>
+          </div>
+          {!usage && <p className="up-muted">Loading…</p>}
+          {usage &&
+            usage.sources.map((s) => {
+              const enabled = meta?.keyStatus?.[s.source] ?? s.period === 'none';
+              const pct = s.limit ? Math.min(100, Math.round((s.used / s.limit) * 100)) : 0;
+              return (
+                <div key={s.source} className="up-row">
+                  <div className="up-top">
+                    <span className="up-name">
+                      <span className="src-tag" data-src={s.source}>
+                        {s.source}
+                      </span>
+                      {!enabled && s.limit != null && <span className="up-off"> (not enabled)</span>}
+                    </span>
+                    <span className="up-count">
+                      {s.limit == null ? (
+                        <>no limit · {s.used} used</>
+                      ) : (
+                        <>
+                          {s.used} / {s.limit} used · <b>{s.remaining} left</b>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  {s.limit != null && (
+                    <div className="up-bar">
+                      <div
+                        className={`up-fill ${pct >= 85 ? 'danger' : pct >= 60 ? 'warn' : ''}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  )}
+                  <div className="up-sub">
+                    {s.period === 'none'
+                      ? s.note
+                      : `resets ${resetsIn(s.resetsAt)} (${s.period === 'month' ? 'monthly' : 'daily, UTC'})`}
+                  </div>
+                </div>
+              );
+            })}
+          <p className="up-muted">Counts are JobHub's own calls and reset on server redeploy. Caching avoids most calls.</p>
         </div>
       )}
 

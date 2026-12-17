@@ -27,15 +27,16 @@ function getOnce(url) {
   });
 }
 
-// Adzuna's backend returns intermittent 503s; retry a few times before giving up.
-async function getJSONv4(url, tries = 4) {
+// Adzuna's backend returns intermittent 503s, and 429s when called too fast;
+// retry both with growing backoff before giving up.
+async function getJSONv4(url, tries = 5) {
   for (let i = 1; i <= tries; i++) {
     try {
       return await getOnce(url);
     } catch (e) {
-      const retryable = e.status === 503 || /timeout/.test(e.message);
+      const retryable = e.status === 503 || e.status === 429 || /timeout/.test(e.message);
       if (!retryable || i === tries) throw e;
-      await new Promise((r) => setTimeout(r, 600 * i));
+      await new Promise((r) => setTimeout(r, (e.status === 429 ? 1200 : 600) * i));
     }
   }
 }

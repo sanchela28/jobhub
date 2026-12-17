@@ -7,9 +7,11 @@ import { dirname, join, resolve, extname } from 'node:path';
 import { fetchAdzuna } from './sources/adzuna.js';
 import { fetchJSearch } from './sources/jsearch.js';
 import { fetchJooble } from './sources/jooble.js';
+import { fetchCareerjet } from './sources/careerjet.js';
 import { fetchRemotive } from './sources/remotive.js';
 import { fetchRemoteOK } from './sources/remoteok.js';
 import { dedupe, sortByDate, freshOnly } from './normalize.js';
+import { record, snapshot } from './usage.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -27,12 +29,15 @@ if (existsSync(envPath)) {
 const PORT = process.env.PORT || 5080;
 
 // Each source is isolated: one failing never sinks the whole response.
+// maxPages: how many provider pages to pull per client request (deeper = more
+// jobs, more quota). costly sources stay at 1 page to conserve scarce quota.
 const SOURCES = [
   // locationSensitive: queried per selected city. costly: scarce quota (JSearch ~200/mo),
   // so only ever query the FIRST city to conserve calls.
-  { name: 'Google Jobs', fn: fetchJSearch, paginated: true, locationSensitive: true, costly: true },
-  { name: 'Jooble', fn: fetchJooble, paginated: true, locationSensitive: true },
-  { name: 'Adzuna', fn: fetchAdzuna, paginated: true, locationSensitive: true },
+  { name: 'Google Jobs', fn: fetchJSearch, paginated: true, locationSensitive: true, costly: true, maxPages: 1 },
+  { name: 'Jooble', fn: fetchJooble, paginated: true, locationSensitive: true, maxPages: 3 },
+  { name: 'Adzuna', fn: fetchAdzuna, paginated: true, locationSensitive: true, maxPages: 2 },
+  { name: 'Careerjet', fn: fetchCareerjet, paginated: true, locationSensitive: true, maxPages: 2 },
   { name: 'Remotive', fn: fetchRemotive, paginated: false, locationSensitive: false },
   { name: 'RemoteOK', fn: fetchRemoteOK, paginated: false, locationSensitive: false },
 ];
@@ -45,6 +50,7 @@ function keyStatus() {
     'Google Jobs': Boolean(process.env.RAPIDAPI_KEY),
     Jooble: Boolean(process.env.JOOBLE_API_KEY),
     Adzuna: Boolean(process.env.ADZUNA_APP_ID && process.env.ADZUNA_APP_KEY),
+    Careerjet: Boolean(process.env.CAREERJET_AFFID),
   };
 }
 
@@ -68,27 +74,44 @@ async function getJobs({ q, location, remote, page = 1 }) {
   // Beyond page 1, only the paginated sources have more to give.
   const active = page > 1 ? SOURCES.filter((s) => s.paginated) : SOURCES;
 
-  // Build the task list: location-sensitive sources run once per city.
+  const errors = [];
+  const ks = keyStatus();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // One task per (source, city). Each task fetches its pages SEQUENTIALLY with a
+  // small gap, so a single source never fires a burst that trips its rate limit
+  // (e.g. Adzuna 429). Different sources/cities still run in parallel.
   const tasks = [];
   for (const s of active) {
-    if (s.locationSensitive) {
-      const srcLocs = s.costly ? [locs[0]] : locs; // scarce sources: first city only
-      for (const loc of srcLocs) tasks.push({ name: s.name, p: s.fn({ q, location: loc, page }) });
-    } else {
-      tasks.push({ name: s.name, p: s.fn({ q, location: locs[0], page }) });
+    if (ks[s.name] === false) continue; // key-gated source without its key: skip (don't count)
+    const pages = s.paginated ? s.maxPages || 1 : 1;
+    const srcLocs = s.locationSensitive ? (s.costly ? [locs[0]] : locs) : [locs[0]];
+    for (const loc of srcLocs) {
+      tasks.push(
+        (async () => {
+          let out = [];
+          for (let k = 0; k < pages; k++) {
+            const pg = (page - 1) * pages + 1 + k;
+            record(s.name);
+            try {
+              const batch = await s.fn({ q, location: loc, page: pg });
+              out = out.concat(batch);
+              if (!batch.length) break; // no more results; stop paging this source
+            } catch (e) {
+              errors.push({ source: s.name, error: String(e?.message || e) });
+              break; // stop paging this source/city on error
+            }
+            if (k < pages - 1) await sleep(400); // gentle gap between same-source pages
+          }
+          return out;
+        })()
+      );
     }
   }
 
-  const settled = await Promise.allSettled(tasks.map((t) => t.p));
-  const errors = [];
+  const settled = await Promise.allSettled(tasks);
   let jobs = [];
-  settled.forEach((res, i) => {
-    if (res.status === 'fulfilled') {
-      jobs = jobs.concat(res.value);
-    } else {
-      errors.push({ source: tasks[i].name, error: String(res.reason?.message || res.reason) });
-    }
-  });
+  for (const res of settled) if (res.status === 'fulfilled') jobs = jobs.concat(res.value);
 
   if (remote) jobs = jobs.filter((j) => j.remote);
   jobs = sortByDate(dedupe(freshOnly(jobs, MAX_AGE_DAYS)));
@@ -113,6 +136,10 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/api/health') {
     return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/usage') {
+    return send(res, 200, snapshot());
   }
 
   if (url.pathname === '/api/jobs') {

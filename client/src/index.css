@@ -217,6 +217,30 @@ body {
 .se-actions button.primary { background: var(--accent); color: #fff; border-color: transparent; }
 .se-actions button.link { border: none; background: none; color: var(--accent); }
 
+/* API usage / quota panel */
+.usage-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow);
+}
+.up-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.up-head .link { border: none; background: none; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 13px; }
+.up-row { padding: 8px 0; border-top: 1px solid var(--border); }
+.up-row:first-of-type { border-top: none; }
+.up-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
+.up-count { color: var(--muted); white-space: nowrap; }
+.up-count b { color: var(--text); }
+.up-off { color: #b42318; font-size: 12px; }
+.up-bar { height: 6px; background: #eef0f2; border-radius: 999px; margin: 6px 0 4px; overflow: hidden; }
+.up-fill { height: 100%; background: var(--green); border-radius: 999px; transition: width 0.3s; }
+.up-fill.warn { background: #c88a00; }
+.up-fill.danger { background: #b42318; }
+.up-sub { font-size: 11.5px; color: var(--muted); }
+.up-muted { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+
 /* new since last visit */
 .new-badge {
   display: inline-block;
