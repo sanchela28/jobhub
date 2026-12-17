@@ -279,7 +279,7 @@ body {
 .st-rejected { background: #fdeaea; color: #b42318; }
 
 /* tracker status buttons (details) */
-.tracker-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 16px; }
+.tracker-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
 .tracker-label { font-size: 12px; color: var(--muted); margin-right: 2px; }
 .st-btn { border: 1px solid var(--border); background: #fff; color: var(--muted); font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
 .st-btn:hover { border-color: var(--accent); }
@@ -451,30 +451,38 @@ body {
 
 /* apply confirmation */
 .applied-banner {
-  margin-top: 12px;
+  margin: 16px 0 4px;
   background: #e6f6ec;
   color: var(--green);
   border: 1px solid #bfe6cc;
-  border-radius: 8px;
-  padding: 8px 12px;
+  border-radius: 10px;
+  padding: 11px 14px;
   font-size: 13px;
   font-weight: 600;
 }
 .apply-prompt {
-  margin-top: 12px;
+  margin: 16px 0 4px;
   background: var(--accent-weak);
   border: 1px solid #bcd6f5;
-  border-radius: 8px;
-  padding: 12px 14px;
+  border-radius: 10px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
 }
-.apply-prompt .ap-q { font-size: 13px; color: var(--text); font-weight: 600; display: block; margin-bottom: 8px; }
-.apply-prompt .ap-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.apply-prompt .ap-q {
+  font-size: 13.5px;
+  color: var(--text);
+  font-weight: 600;
+  display: block;
+  margin-bottom: 12px;
+  line-height: 1.45;
+}
+.apply-prompt .ap-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .ap-yes {
   background: var(--green);
   color: #fff;
   border: none;
   border-radius: 999px;
-  padding: 7px 16px;
+  padding: 9px 20px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -485,7 +493,7 @@ body {
   border: 1px solid var(--border);
   color: var(--muted);
   border-radius: 999px;
-  padding: 7px 16px;
+  padding: 9px 20px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
