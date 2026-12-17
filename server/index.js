@@ -50,7 +50,7 @@ function keyStatus() {
     'Google Jobs': Boolean(process.env.RAPIDAPI_KEY),
     Jooble: Boolean(process.env.JOOBLE_API_KEY),
     Adzuna: Boolean(process.env.ADZUNA_APP_ID && process.env.ADZUNA_APP_KEY),
-    Careerjet: Boolean(process.env.CAREERJET_AFFID),
+    Careerjet: Boolean(process.env.CAREERJET_API_KEY),
   };
 }
 

@@ -1,15 +1,29 @@
 import https from 'node:https';
 import { stripHtml } from '../normalize.js';
 
-// Careerjet public search API. Needs a free AFFILIATE ID (not a login), from a
-// Careerjet partner account: https://www.careerjet.com/partners
-// Put CAREERJET_AFFID in server/.env to enable this source.
-// Forced to IPv4 (family:4) for the same reason as Adzuna.
-function getJSON(url) {
+// Careerjet Job Search API v4 — https://www.careerjet.com/partners/api/
+// Needs a FREE publisher API KEY (not a login, not an "affid"). Get one at
+// https://www.careerjet.com/partners/register/as-publisher/terms-and-conditions
+// then put CAREERJET_API_KEY in server/.env.
+//
+// Auth: HTTP Basic, username = API key, password = empty  ->  base64("KEY:").
+// Note: Careerjet requires a STATIC outbound IP; works from this machine but may
+// be rejected on hosts with dynamic/serverless IPs (e.g. Render's free tier).
+// Forced to IPv4 (family:4), same as Adzuna.
+function getJSON(url, apiKey) {
+  const auth = Buffer.from(`${apiKey}:`).toString('base64');
   return new Promise((resolve, reject) => {
     const req = https.get(
       url,
-      { family: 4, timeout: 15000, headers: { 'User-Agent': 'jobhub/1.0 (personal job aggregator)' } },
+      {
+        family: 4,
+        timeout: 15000,
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'User-Agent': 'jobhub/1.0 (personal job aggregator)',
+          Accept: 'application/json',
+        },
+      },
       (res) => {
         let data = '';
         res.on('data', (c) => (data += c));
@@ -35,25 +49,26 @@ function toISO(d) {
 }
 
 export async function fetchCareerjet({ q, location, page = 1 }) {
-  const affid = process.env.CAREERJET_AFFID;
-  if (!affid) return []; // silently skipped until the affiliate ID is added
+  const apiKey = process.env.CAREERJET_API_KEY;
+  if (!apiKey) return []; // silently skipped until the API key is added
 
   const loc = location && location.toLowerCase() !== 'india' ? location : 'India';
   const params = new URLSearchParams({
-    affid,
-    user_ip: '203.0.113.1', // server-side call; a stable placeholder IP
-    user_agent: 'jobhub/1.0',
-    url: 'https://jobhub.app',
+    locale_code: 'en_IN', // India
     keywords: q || '',
     location: loc,
-    locale_code: 'en_IN',
-    pagesize: '50',
-    page: String(page),
     sort: 'date',
+    page: String(Math.min(10, Math.max(1, page))), // v4 allows pages 1..10
+    page_size: '50',
+    // Required by the API; a server-side aggregator has no real end user, so a
+    // stable placeholder IP/UA is sent.
+    user_ip: '203.0.113.1',
+    user_agent: 'jobhub/1.0',
   });
 
-  const data = await getJSON(`https://public.api.careerjet.net/search?${params}`);
-  if (!data || !Array.isArray(data.jobs)) return [];
+  const data = await getJSON(`https://search.api.careerjet.net/v4/query?${params}`, apiKey);
+  // The API returns type:'LOCATIONS' when the location is ambiguous — no jobs then.
+  if (!data || data.type !== 'JOBS' || !Array.isArray(data.jobs)) return [];
 
   return data.jobs.map((j, i) => ({
     id: `careerjet-${page}-${i}-${(j.url || '').slice(-32)}`,
