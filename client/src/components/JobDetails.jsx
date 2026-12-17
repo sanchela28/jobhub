@@ -87,6 +87,10 @@ export default function JobDetails({ job, status, onSetStatus }) {
                   <li key={j}>{it}</li>
                 ))}
               </ul>
+            ) : block.type === 'h' ? (
+              <h5 className="jd-h" key={i}>
+                {block.text}
+              </h5>
             ) : (
               <p key={i}>{block.text}</p>
             )

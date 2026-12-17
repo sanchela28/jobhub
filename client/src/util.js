@@ -63,22 +63,63 @@ export function scoreColor(score) {
   return 'gray';
 }
 
-// Turn a flattened description into readable blocks (paragraphs + bullet lists).
+// Common job-description section headings. When a source flattens the HTML these
+// get glued inline (e.g. "Company Overview At Acme we…"); we split them back out.
+// Case-sensitive on purpose so lowercase inline words ("the requirements") don't match.
+const JD_HEADINGS = new RegExp(
+  '\\b(?:' +
+    '(?:Company|Department|Role|Position|Team|Business|Project|Organization)\\s+Overview|' +
+    'About\\s+(?:the\\s+)?(?:Company|Role|Team|Job|Position|Opportunity|Project)|About\\s+Us|' +
+    '(?:Key\\s+)?Responsibilities|Job\\s+Responsibilities|Roles?\\s+(?:and|&)\\s+Responsibilities|Duties|' +
+    '(?:Basic|Minimum|Preferred|Job|Key)?\\s*Requirements|' +
+    '(?:Preferred|Minimum|Required|Basic)?\\s*Qualifications|' +
+    '(?:Required|Preferred|Technical|Key)?\\s*Skills(?:\\s+Required)?|' +
+    'Required\\s+Experience|' +
+    "What\\s+(?:You(?:'ll| Will| will)?|We)\\s+[A-Za-z][A-Za-z']+|Who\\s+You\\s+Are|" +
+    'Nice\\s+to\\s+have|Good\\s+to\\s+have|Must\\s+have|' +
+    'Benefits|Perks|What\\s+We\\s+Offer|Compensation|Eligibility|Education' +
+  ')\\b',
+  'g'
+);
+
+// Turn a flattened description into readable blocks (headings, paragraphs, bullet lists).
 export function formatDesc(text) {
   if (!text) return [];
-  // Put each bullet on its own line: " • x" and " - X" (dash before a capital/number).
-  const normalized = text
-    .replace(/\s*•\s*/g, '\n• ')
-    .replace(/\s+[-–]\s+(?=[A-Z0-9])/g, '\n- ');
-  const lines = normalized
-    .split(/\n+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  let t = String(text).replace(/\s+/g, ' ').trim();
+
+  // Each recognised section heading onto its own line (marked with @@H@@).
+  t = t.replace(JD_HEADINGS, (m) => `\n@@H@@${m.trim()}\n`);
+  // Each bullet onto its own line: " • x" and " - X" (dash before a capital/number).
+  t = t.replace(/\s*•\s*/g, '\n• ').replace(/\s+[-–]\s+(?=[A-Z0-9])/g, '\n- ');
+
+  const lines = t.split(/\n+/).map((s) => s.trim()).filter(Boolean);
 
   const blocks = [];
   let curList = null;
+
+  // Long heading-less blobs read as a wall of text; break into ~2-sentence paragraphs.
+  const pushPara = (txt) => {
+    if (txt.length <= 320) {
+      blocks.push({ type: 'p', text: txt });
+      return;
+    }
+    const sentences = txt.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) || [txt];
+    let buf = '';
+    for (const s of sentences) {
+      buf += s;
+      if (buf.length >= 220) {
+        blocks.push({ type: 'p', text: buf.trim() });
+        buf = '';
+      }
+    }
+    if (buf.trim()) blocks.push({ type: 'p', text: buf.trim() });
+  };
+
   for (const line of lines) {
-    if (/^[-•]\s+/.test(line)) {
+    if (line.startsWith('@@H@@')) {
+      blocks.push({ type: 'h', text: line.slice(5).replace(/[:\s]+$/, '') });
+      curList = null;
+    } else if (/^[-•]\s+/.test(line)) {
       const item = line.replace(/^[-•]\s+/, '');
       if (curList) curList.items.push(item);
       else {
@@ -86,7 +127,7 @@ export function formatDesc(text) {
         blocks.push(curList);
       }
     } else {
-      blocks.push({ type: 'p', text: line });
+      pushPara(line);
       curList = null;
     }
   }
