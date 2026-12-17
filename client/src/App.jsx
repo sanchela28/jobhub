@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { fetchJobs } from './api.js';
 import { categoryOf, CATEGORY_NAMES, parseAnnualINR, matchScore, cachedAgo, expMatches } from './util.js';
-import { DEFAULT_SKILLS } from './profile.js';
+import { DEFAULT_SKILLS, STATUS_LABEL } from './profile.js';
 import SearchBar from './components/SearchBar.jsx';
 import FilterSidebar from './components/FilterSidebar.jsx';
 import JobListItem from './components/JobListItem.jsx';
@@ -10,6 +10,8 @@ import JobDetails from './components/JobDetails.jsx';
 const TRACKER_KEY = 'jobhub.tracker.v1';
 const SKILLS_KEY = 'jobhub.skills.v1';
 const OLD_SAVED_KEY = 'jobhub.saved.v1';
+const SEARCH_KEY = 'jobhub.search.v1';
+const HIDDEN_KEY = 'jobhub.hidden.v1';
 const DEFAULT_FILTERS = {
   freshness: 'any',
   workplace: 'any',
@@ -46,6 +48,39 @@ function loadTracker() {
   }
 }
 
+function loadSearch() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SEARCH_KEY));
+    if (s && typeof s === 'object') return s;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function loadHidden() {
+  try {
+    const a = JSON.parse(localStorage.getItem(HIDDEN_KEY));
+    if (Array.isArray(a)) return a;
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+// Trigger a client-side file download (used by tracker export).
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 const cleanKeywords = (s) => s.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
 const parseLocations = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
 function citiesToParam(cities) {
@@ -69,10 +104,11 @@ function withinDays(postedAt, days) {
 }
 
 export default function App() {
-  const [keywords, setKeywords] = useState('Full Stack Developer, React, Node');
-  const [exp, setExp] = useState('5');
-  const [locationsText, setLocationsText] = useState('Pune, Mumbai');
-  const [cities, setCities] = useState(['Pune', 'Mumbai']);
+  const [saved] = useState(loadSearch);
+  const [keywords, setKeywords] = useState(saved?.keywords ?? 'Full Stack Developer, React, Node');
+  const [exp, setExp] = useState(saved?.exp ?? '5');
+  const [locationsText, setLocationsText] = useState(saved?.locationsText ?? 'Pune, Mumbai');
+  const [cities, setCities] = useState(Array.isArray(saved?.cities) && saved.cities.length ? saved.cities : ['Pune', 'Mumbai']);
 
   const [jobs, setJobs] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -91,8 +127,11 @@ export default function App() {
   const [prevVisit, setPrevVisit] = useState(0);
   const [tracker, setTracker] = useState(loadTracker);
   const [skills, setSkills] = useState(loadSkills);
+  const [hidden, setHidden] = useState(loadHidden);
   const [showSkills, setShowSkills] = useState(false);
   const [skillsDraft, setSkillsDraft] = useState('');
+
+  const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
 
   const run = useCallback(
     async (override = {}) => {
@@ -156,6 +195,12 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(SKILLS_KEY, JSON.stringify(skills));
   }, [skills]);
+  useEffect(() => {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden));
+  }, [hidden]);
+  useEffect(() => {
+    localStorage.setItem(SEARCH_KEY, JSON.stringify({ keywords, exp, locationsText, cities }));
+  }, [keywords, exp, locationsText, cities]);
 
   const statusOf = (id) => tracker[id]?.status || null;
   const setStatus = (job, status) =>
@@ -165,6 +210,35 @@ export default function App() {
       else next[job.id] = { job, status, date: Date.now() };
       return next;
     });
+
+  const hideJob = (job) => setHidden((prev) => (prev.includes(job.id) ? prev : [...prev, job.id]));
+  const unhideAll = () => setHidden([]);
+
+  const exportTracker = (format) => {
+    const entries = Object.values(tracker);
+    if (!entries.length) return;
+    if (format === 'json') {
+      downloadFile('jobhub-tracker.json', JSON.stringify(entries, null, 2), 'application/json');
+      return;
+    }
+    const header = ['Title', 'Company', 'Location', 'Status', 'Date', 'Source', 'Salary', 'URL'];
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = entries.map((e) =>
+      [
+        e.job.title,
+        e.job.company,
+        e.job.location,
+        STATUS_LABEL[e.status] || e.status,
+        e.date ? new Date(e.date).toISOString().slice(0, 10) : '',
+        e.job.source,
+        e.job.salary,
+        e.job.url,
+      ]
+        .map(esc)
+        .join(',')
+    );
+    downloadFile('jobhub-tracker.csv', [header.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8');
+  };
 
   const sources = meta?.sources || [];
   const baseList = tab === 'tracker' ? Object.values(tracker).map((e) => e.job) : jobs;
@@ -176,6 +250,7 @@ export default function App() {
 
   const list = useMemo(() => {
     let arr = baseList.filter((j) => {
+      if (tab === 'all' && hiddenSet.has(j.id)) return false;
       if (filters.source !== 'All' && j.source !== filters.source) return false;
       if (filters.category !== 'All' && categoryOf(j) !== filters.category) return false;
       if (filters.workplace === 'remote' && !j.remote) return false;
@@ -200,9 +275,10 @@ export default function App() {
     });
     if (sortMode === 'match') arr = [...arr].sort((a, b) => (b._score ?? -1) - (a._score ?? -1));
     return arr;
-  }, [baseList, filters, skills, sortMode, prevVisit, exp]);
+  }, [baseList, filters, skills, sortMode, prevVisit, exp, hiddenSet, tab]);
 
   const newCount = list.filter((j) => j._isNew).length;
+  const hiddenInView = tab === 'all' ? jobs.filter((j) => hiddenSet.has(j.id)).length : 0;
 
   useEffect(() => {
     if (list.length === 0) setSelectedId(null);
@@ -249,6 +325,16 @@ export default function App() {
           </button>
         </div>
         <div className="tabs-right">
+          {tab === 'tracker' && trackerCount > 0 && (
+            <>
+              <button className="skills-btn" onClick={() => exportTracker('csv')} title="Download tracker as CSV">
+                ⬇ CSV
+              </button>
+              <button className="skills-btn" onClick={() => exportTracker('json')} title="Download tracker as JSON">
+                ⬇ JSON
+              </button>
+            </>
+          )}
           <button className="filters-toggle" onClick={() => setShowFilters((s) => !s)}>
             ☰ Filters
           </button>
@@ -307,6 +393,11 @@ export default function App() {
               {newCount > 0 && <span className="new-count"> · {newCount} new</span>}
             </span>
             <span className="sort-toggle">
+              {hiddenInView > 0 && (
+                <button className="unhide-btn" onClick={unhideAll} title="Restore jobs you hid">
+                  {hiddenInView} hidden · Show
+                </button>
+              )}
               <button className={sortMode === 'match' ? 'on' : ''} onClick={() => setSortMode('match')}>
                 Best match
               </button>
@@ -330,6 +421,7 @@ export default function App() {
               status={statusOf(job.id)}
               onSelect={(j) => setSelectedId(j.id)}
               onQuickToggle={(j) => setStatus(j, statusOf(j.id) ? 'none' : 'interested')}
+              onHide={tab === 'all' ? hideJob : null}
             />
           ))}
 

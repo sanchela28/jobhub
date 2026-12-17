@@ -1,7 +1,7 @@
 import { timeAgo, scoreColor } from '../util.js';
 import { STATUS_LABEL } from '../profile.js';
 
-export default function JobListItem({ job, active, status, onSelect, onQuickToggle }) {
+export default function JobListItem({ job, active, status, onSelect, onQuickToggle, onHide }) {
   return (
     <div className={`list-item ${active ? 'active' : ''}`} onClick={() => onSelect(job)}>
       <div className="li-head">
@@ -9,7 +9,21 @@ export default function JobListItem({ job, active, status, onSelect, onQuickTogg
           {job._isNew && <span className="new-badge">NEW</span>}
           {job.title}
         </h3>
-        {job._score != null && <span className={`score score-${scoreColor(job._score)}`}>{job._score}%</span>}
+        <div className="li-head-right">
+          {job._score != null && <span className={`score score-${scoreColor(job._score)}`}>{job._score}%</span>}
+          {onHide && (
+            <button
+              className="dismiss-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onHide(job);
+              }}
+              title="Not interested — hide this job"
+            >
+              ✕
+            </button>
+          )}
+        </div>
       </div>
       <p className="li-company">{job.company}</p>
       <p className="li-loc">
