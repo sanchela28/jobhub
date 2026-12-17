@@ -10,7 +10,7 @@ import { stripHtml } from '../normalize.js';
 // Note: Careerjet requires a STATIC outbound IP; works from this machine but may
 // be rejected on hosts with dynamic/serverless IPs (e.g. Render's free tier).
 // Forced to IPv4 (family:4), same as Adzuna.
-function getJSON(url, apiKey) {
+function getJSON(url, apiKey, referer) {
   const auth = Buffer.from(`${apiKey}:`).toString('base64');
   return new Promise((resolve, reject) => {
     const req = https.get(
@@ -22,6 +22,8 @@ function getJSON(url, apiKey) {
           Authorization: `Basic ${auth}`,
           'User-Agent': 'jobhub/1.0 (personal job aggregator)',
           Accept: 'application/json',
+          // Careerjet validates the Referer against your registered publisher site.
+          Referer: referer,
         },
       },
       (res) => {
@@ -51,6 +53,8 @@ function toISO(d) {
 export async function fetchCareerjet({ q, location, page = 1 }) {
   const apiKey = process.env.CAREERJET_API_KEY;
   if (!apiKey) return []; // silently skipped until the API key is added
+  // Must match the website registered in the Careerjet publisher account.
+  const referer = process.env.CAREERJET_REFERER || 'https://jobhub-mq5r.onrender.com/';
 
   const loc = location && location.toLowerCase() !== 'india' ? location : 'India';
   const params = new URLSearchParams({
@@ -66,7 +70,7 @@ export async function fetchCareerjet({ q, location, page = 1 }) {
     user_agent: 'jobhub/1.0',
   });
 
-  const data = await getJSON(`https://search.api.careerjet.net/v4/query?${params}`, apiKey);
+  const data = await getJSON(`https://search.api.careerjet.net/v4/query?${params}`, apiKey, referer);
   // The API returns type:'LOCATIONS' when the location is ambiguous — no jobs then.
   if (!data || data.type !== 'JOBS' || !Array.isArray(data.jobs)) return [];
 
