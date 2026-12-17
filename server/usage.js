@@ -14,7 +14,6 @@ export const LIMITS = {
   'Google Jobs': { limit: 200, period: 'month', note: 'JSearch free (RapidAPI)' },
   Jooble: { limit: 500, period: 'day', note: 'Jooble free' },
   Adzuna: { limit: 250, period: 'day', note: 'Adzuna free' },
-  Careerjet: { limit: 1000, period: 'day', note: 'Careerjet partner API (generous)' },
   Remotive: { limit: null, period: 'none', note: 'free, no hard limit' },
   RemoteOK: { limit: null, period: 'none', note: 'free, no hard limit' },
 };

@@ -7,7 +7,6 @@ import { dirname, join, resolve, extname } from 'node:path';
 import { fetchAdzuna } from './sources/adzuna.js';
 import { fetchJSearch } from './sources/jsearch.js';
 import { fetchJooble } from './sources/jooble.js';
-import { fetchCareerjet } from './sources/careerjet.js';
 import { fetchRemotive } from './sources/remotive.js';
 import { fetchRemoteOK } from './sources/remoteok.js';
 import { dedupe, sortByDate, freshOnly } from './normalize.js';
@@ -37,7 +36,6 @@ const SOURCES = [
   { name: 'Google Jobs', fn: fetchJSearch, paginated: true, locationSensitive: true, costly: true, maxPages: 1 },
   { name: 'Jooble', fn: fetchJooble, paginated: true, locationSensitive: true, maxPages: 3 },
   { name: 'Adzuna', fn: fetchAdzuna, paginated: true, locationSensitive: true, maxPages: 2 },
-  { name: 'Careerjet', fn: fetchCareerjet, paginated: true, locationSensitive: true, maxPages: 2 },
   { name: 'Remotive', fn: fetchRemotive, paginated: false, locationSensitive: false },
   { name: 'RemoteOK', fn: fetchRemoteOK, paginated: false, locationSensitive: false },
 ];
@@ -50,7 +48,6 @@ function keyStatus() {
     'Google Jobs': Boolean(process.env.RAPIDAPI_KEY),
     Jooble: Boolean(process.env.JOOBLE_API_KEY),
     Adzuna: Boolean(process.env.ADZUNA_APP_ID && process.env.ADZUNA_APP_KEY),
-    Careerjet: Boolean(process.env.CAREERJET_API_KEY),
   };
 }
 
