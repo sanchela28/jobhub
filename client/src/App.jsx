@@ -1,11 +1,16 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { fetchJobs } from './api.js';
 import { categoryOf, CATEGORY_NAMES, parseAnnualINR, matchScore, cachedAgo, expMatches } from './util.js';
 import { DEFAULT_SKILLS, STATUS_LABEL } from './profile.js';
+import { getToken, setToken, fetchMe, fetchData, saveData } from './auth.js';
 import SearchBar from './components/SearchBar.jsx';
 import FilterSidebar from './components/FilterSidebar.jsx';
 import JobListItem from './components/JobListItem.jsx';
 import JobDetails from './components/JobDetails.jsx';
+import Landing from './components/Landing.jsx';
+import AuthModal from './components/AuthModal.jsx';
+
+const GUEST_KEY = 'jobhub.guest.v1';
 
 const TRACKER_KEY = 'jobhub.tracker.v1';
 const SKILLS_KEY = 'jobhub.skills.v1';
@@ -146,7 +151,92 @@ export default function App() {
   const [showUsage, setShowUsage] = useState(false);
   const [usage, setUsage] = useState(null);
 
+  // --- auth & cross-device sync ---
+  const [user, setUser] = useState(null);
+  const [guest, setGuest] = useState(() => localStorage.getItem(GUEST_KEY) === '1');
+  const [authMode, setAuthMode] = useState(null); // null | 'login' | 'signup'
+  const [syncState, setSyncState] = useState('idle'); // idle | saving | saved
+  const syncReady = useRef(false); // gate: don't push to server while hydrating
+
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
+
+  // Restore a saved session on load: validate token, then pull the user's data.
+  useEffect(() => {
+    if (!getToken()) return;
+    (async () => {
+      try {
+        const u = await fetchMe();
+        setUser(u);
+        await hydrateFromServer();
+      } catch {
+        setToken(''); // token invalid/expired
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Pull server data into local state. If the server is empty but this device has
+  // data (e.g. used as guest), seed the server with it so nothing is lost.
+  async function hydrateFromServer() {
+    const d = await fetchData();
+    const serverHasData =
+      (d.tracker && Object.keys(d.tracker).length) || (d.skills && d.skills.length) || d.savedSearch;
+    syncReady.current = false;
+    if (serverHasData) {
+      if (d.tracker) setTracker(d.tracker);
+      if (Array.isArray(d.skills) && d.skills.length) setSkills(d.skills);
+      if (Array.isArray(d.hidden)) setHidden(d.hidden);
+      if (d.savedSearch) {
+        const s = d.savedSearch;
+        if (s.keywords != null) setKeywords(s.keywords);
+        if (s.exp != null) setExp(s.exp);
+        if (s.locationsText != null) setLocationsText(s.locationsText);
+        if (Array.isArray(s.cities)) setCities(s.cities);
+      }
+    } else {
+      await saveData({ tracker, skills, hidden, savedSearch: { keywords, exp, locationsText, cities } });
+    }
+    // let state settle, then enable outgoing sync
+    setTimeout(() => { syncReady.current = true; }, 0);
+  }
+
+  // Debounced push of any change to the server, once logged in.
+  useEffect(() => {
+    if (!user || !syncReady.current) return;
+    setSyncState('saving');
+    const t = setTimeout(async () => {
+      try {
+        await saveData({ tracker, skills, hidden, savedSearch: { keywords, exp, locationsText, cities } });
+        setSyncState('saved');
+      } catch {
+        setSyncState('idle');
+      }
+    }, 800);
+    return () => clearTimeout(t);
+  }, [user, tracker, skills, hidden, keywords, exp, locationsText, cities]);
+
+  async function onAuthed({ token, user: u }) {
+    setToken(token);
+    setUser(u);
+    setAuthMode(null);
+    setGuest(false);
+    localStorage.removeItem(GUEST_KEY);
+    try { await hydrateFromServer(); } catch { /* ignore */ }
+  }
+
+  function logout() {
+    setToken('');
+    setUser(null);
+    syncReady.current = false;
+    setSyncState('idle');
+    setGuest(false);
+    localStorage.removeItem(GUEST_KEY);
+  }
+
+  function continueAsGuest() {
+    setGuest(true);
+    localStorage.setItem(GUEST_KEY, '1');
+  }
 
   const run = useCallback(
     async (override = {}) => {
@@ -323,8 +413,27 @@ export default function App() {
     setShowSkills(false);
   };
 
+  // Logged-out visitors (who haven't chosen "explore as guest") see the landing page.
+  if (!user && !guest) {
+    return (
+      <>
+        <Landing
+          onGetStarted={() => setAuthMode('signup')}
+          onLogin={() => setAuthMode('login')}
+          onExplore={continueAsGuest}
+        />
+        {authMode && (
+          <AuthModal initialMode={authMode} onClose={() => setAuthMode(null)} onAuthed={onAuthed} />
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="app">
+      {authMode && (
+        <AuthModal initialMode={authMode} onClose={() => setAuthMode(null)} onAuthed={onAuthed} />
+      )}
       <header className="topbar">
         <div className="brand">
           Job<span>Hub</span>
@@ -338,6 +447,25 @@ export default function App() {
           setLocations={setLocationsText}
           onSearch={onSearch}
         />
+        <div className="account">
+          {user ? (
+            <>
+              <span className={`sync-pill ${syncState}`} title="Your data is synced to your account">
+                {syncState === 'saving' ? '☁ Saving…' : syncState === 'saved' ? '☁ Synced' : '☁ Synced'}
+              </span>
+              <div className="acct-chip" title={user.email}>
+                <span className="acct-avatar">{(user.name || '?').trim().charAt(0).toUpperCase()}</span>
+                <span className="acct-name">{user.name?.split(' ')[0]}</span>
+              </div>
+              <button className="skills-btn" onClick={logout}>Log out</button>
+            </>
+          ) : (
+            <>
+              <button className="skills-btn" onClick={() => setAuthMode('login')}>Log in</button>
+              <button className="acct-signup" onClick={() => setAuthMode('signup')}>Sign up to sync</button>
+            </>
+          )}
+        </div>
       </header>
 
       <div className="tabs-row">
