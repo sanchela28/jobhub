@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { fetchJobs } from './api.js';
-import { categoryOf, CATEGORY_NAMES, parseAnnualINR, matchScore, cachedAgo, expMatches } from './util.js';
+import { categoryOf, CATEGORY_NAMES, parseAnnualINR, matchScore, detectSkills, cachedAgo, expMatches } from './util.js';
 import { DEFAULT_SKILLS, STATUS_LABEL } from './profile.js';
 import { getToken, setToken, fetchMe, fetchData, saveData } from './auth.js';
 import SearchBar from './components/SearchBar.jsx';
@@ -9,11 +9,14 @@ import JobListItem from './components/JobListItem.jsx';
 import JobDetails from './components/JobDetails.jsx';
 import Landing from './components/Landing.jsx';
 import AuthModal from './components/AuthModal.jsx';
+import ResumePanel from './components/ResumePanel.jsx';
+import InterviewPrep from './components/InterviewPrep.jsx';
 
 const GUEST_KEY = 'jobhub.guest.v1';
 
 const TRACKER_KEY = 'jobhub.tracker.v1';
 const SKILLS_KEY = 'jobhub.skills.v1';
+const RESUME_KEY = 'jobhub.resume.v1';
 const OLD_SAVED_KEY = 'jobhub.saved.v1';
 const SEARCH_KEY = 'jobhub.search.v1';
 const HIDDEN_KEY = 'jobhub.hidden.v1';
@@ -148,6 +151,9 @@ export default function App() {
   const [hidden, setHidden] = useState(loadHidden);
   const [showSkills, setShowSkills] = useState(false);
   const [skillsDraft, setSkillsDraft] = useState('');
+  const [resumeText, setResumeText] = useState(() => localStorage.getItem(RESUME_KEY) || '');
+  const [showResume, setShowResume] = useState(false);
+  const [prepJob, setPrepJob] = useState(null); // job open in the interview-prep modal
   const [showUsage, setShowUsage] = useState(false);
   const [usage, setUsage] = useState(null);
 
@@ -185,6 +191,7 @@ export default function App() {
     if (serverHasData) {
       if (d.tracker) setTracker(d.tracker);
       if (Array.isArray(d.skills) && d.skills.length) setSkills(d.skills);
+      if (typeof d.resumeText === 'string') setResumeText(d.resumeText);
       if (Array.isArray(d.hidden)) setHidden(d.hidden);
       if (d.savedSearch) {
         const s = d.savedSearch;
@@ -194,7 +201,7 @@ export default function App() {
         if (Array.isArray(s.cities)) setCities(s.cities);
       }
     } else {
-      await saveData({ tracker, skills, hidden, savedSearch: { keywords, exp, locationsText, cities } });
+      await saveData({ tracker, skills, resumeText, hidden, savedSearch: { keywords, exp, locationsText, cities } });
     }
     // let state settle, then enable outgoing sync
     setTimeout(() => { syncReady.current = true; }, 0);
@@ -206,14 +213,14 @@ export default function App() {
     setSyncState('saving');
     const t = setTimeout(async () => {
       try {
-        await saveData({ tracker, skills, hidden, savedSearch: { keywords, exp, locationsText, cities } });
+        await saveData({ tracker, skills, resumeText, hidden, savedSearch: { keywords, exp, locationsText, cities } });
         setSyncState('saved');
       } catch {
         setSyncState('idle');
       }
     }, 800);
     return () => clearTimeout(t);
-  }, [user, tracker, skills, hidden, keywords, exp, locationsText, cities]);
+  }, [user, tracker, skills, resumeText, hidden, keywords, exp, locationsText, cities]);
 
   async function onAuthed({ token, user: u }) {
     setToken(token);
@@ -301,6 +308,9 @@ export default function App() {
     localStorage.setItem(SKILLS_KEY, JSON.stringify(skills));
   }, [skills]);
   useEffect(() => {
+    localStorage.setItem(RESUME_KEY, resumeText);
+  }, [resumeText]);
+  useEffect(() => {
     localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden));
   }, [hidden]);
   useEffect(() => {
@@ -376,7 +386,7 @@ export default function App() {
     arr = arr.map((j) => {
       const m = matchScore(j, skills);
       const isNew = prevVisit > 0 && j.postedAt && Date.parse(j.postedAt) > prevVisit;
-      return { ...j, _score: m.score, _matched: m.matched, _isNew: isNew };
+      return { ...j, _score: m.score, _matched: m.matched, _missing: m.missing, _isNew: isNew };
     });
     if (sortMode === 'match') arr = [...arr].sort((a, b) => (b._score ?? -1) - (a._score ?? -1));
     return arr;
@@ -411,6 +421,12 @@ export default function App() {
     const arr = skillsDraft.split(',').map((s) => s.trim()).filter(Boolean);
     setSkills(arr.length ? arr : DEFAULT_SKILLS);
     setShowSkills(false);
+  };
+
+  // Save résumé text and, if we detected a solid set of skills, use them for matching.
+  const saveResume = (text, detected) => {
+    setResumeText(text);
+    if (detected && detected.length >= 3) setSkills(detected);
   };
 
   // Logged-out visitors (who haven't chosen "explore as guest") see the landing page.
@@ -494,6 +510,9 @@ export default function App() {
           <button className="skills-btn" onClick={openUsage}>
             📊 Quota
           </button>
+          <button className="skills-btn" onClick={() => setShowResume(true)}>
+            📄 Résumé
+          </button>
           <button className="skills-btn" onClick={openSkills}>
             ⚙ Skills ({skills.length})
           </button>
@@ -514,6 +533,14 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {showResume && (
+        <ResumePanel
+          initialText={resumeText}
+          onSave={saveResume}
+          onClose={() => setShowResume(false)}
+        />
       )}
 
       {showUsage && (
@@ -649,9 +676,14 @@ export default function App() {
             status={selected ? statusOf(selected.id) : null}
             trackedAt={selected ? tracker[selected.id]?.date : null}
             onSetStatus={setStatus}
+            onPrep={() => selected && setPrepJob(selected)}
           />
         </div>
       </div>
+
+      {prepJob && (
+        <InterviewPrep job={prepJob} skills={skills} onClose={() => setPrepJob(null)} />
+      )}
 
       <footer className="foot">Sources: {sources.join(' · ') || '—'}. Aggregated for personal job search.</footer>
     </div>

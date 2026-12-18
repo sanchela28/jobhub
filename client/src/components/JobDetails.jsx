@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { timeAgo, prettyType, scoreColor, formatDesc, daysSince } from '../util.js';
 import { STATUSES, STATUS_LABEL } from '../profile.js';
 
-export default function JobDetails({ job, status, trackedAt, onSetStatus }) {
+export default function JobDetails({ job, status, trackedAt, onSetStatus, onPrep }) {
   const [askApply, setAskApply] = useState(false);
   // Reset the "did you apply?" prompt whenever a different job is opened.
   useEffect(() => {
@@ -42,17 +42,24 @@ export default function JobDetails({ job, status, trackedAt, onSetStatus }) {
           {job.salary && <span className="pill money">{job.salary}</span>}
         </div>
 
-        <a
-          className="apply-btn"
-          href={job.url}
-          target="_blank"
-          rel="noreferrer noopener"
-          onClick={() => {
-            if (status !== 'applied') setAskApply(true);
-          }}
-        >
-          {status === 'applied' ? 'Apply again ↗' : 'Apply ↗'}
-        </a>
+        <div className="d-cta">
+          <a
+            className="apply-btn"
+            href={job.url}
+            target="_blank"
+            rel="noreferrer noopener"
+            onClick={() => {
+              if (status !== 'applied') setAskApply(true);
+            }}
+          >
+            {status === 'applied' ? 'Apply again ↗' : 'Apply ↗'}
+          </a>
+          {onPrep && (
+            <button className="prep-btn" onClick={onPrep}>
+              🎤 Interview prep
+            </button>
+          )}
+        </div>
 
         {status === 'applied' && (
           <div className="applied-banner">✓ You’ve applied to this job{trackedAt ? ` · ${daysSince(trackedAt)} ago` : ''}</div>
@@ -104,7 +111,7 @@ export default function JobDetails({ job, status, trackedAt, onSetStatus }) {
 
       {job._matched?.length > 0 && (
         <div className="d-skills">
-          <h4>Matched skills ({job._matched.length})</h4>
+          <h4>✓ Matched skills ({job._matched.length})</h4>
           <div className="skill-tags">
             {job._matched.map((s) => (
               <span className="skill-hit" key={s}>
@@ -112,6 +119,22 @@ export default function JobDetails({ job, status, trackedAt, onSetStatus }) {
               </span>
             ))}
           </div>
+        </div>
+      )}
+
+      {job._missing?.length > 0 && (
+        <div className="d-skills">
+          <h4>⚠ Missing from your résumé ({job._missing.length})</h4>
+          <div className="skill-tags">
+            {job._missing.map((s) => (
+              <span className="skill-miss" key={s}>
+                {s}
+              </span>
+            ))}
+          </div>
+          <p className="muted gap-note">
+            This job mentions these and your résumé doesn’t. If you have the experience, add them in 📄 Résumé or ⚙ Skills.
+          </p>
         </div>
       )}
 

@@ -22,7 +22,7 @@ export default function Landing({ onGetStarted, onLogin, onExplore }) {
           </p>
           <div className="lp-cta-row">
             <button className="lp-btn lp-btn-primary lp-btn-lg" onClick={onGetStarted}>Create free account →</button>
-            <button className="lp-btn lp-btn-ghost lp-btn-lg" onClick={onExplore}>Explore without signing up</button>
+            <button className="lp-btn lp-btn-ghost lp-btn-lg" onClick={onExplore}>Try the demo</button>
           </div>
           <div className="lp-trust">No credit card · Free forever · Your data, synced & private</div>
         </div>

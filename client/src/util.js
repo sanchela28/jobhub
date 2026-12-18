@@ -39,21 +39,122 @@ export function parseAnnualINR(sal = '') {
   return nums.length ? Math.max(...nums) : null;
 }
 
-// Resume match: how many of the user's skills appear in the job.
+// --- Skill dictionary -------------------------------------------------------
+// Canonical skill name -> regex that recognises it (and common aliases) in text.
+// Used both to read skills off a résumé and to detect what a job asks for, so a
+// job's "match %" means: of the skills THIS job mentions, how many you have.
+export const SKILL_DEFS = [
+  ['React', /\breact(\.?js)?\b/i],
+  ['Next.js', /\bnext\.?js\b/i],
+  ['Redux', /\bredux\b/i],
+  ['Redux Toolkit', /\bredux[\s-]?toolkit\b|\brtk\b/i],
+  ['TanStack Query', /\btanstack\b|\breact[\s-]?query\b/i],
+  ['Zustand', /\bzustand\b/i],
+  ['React Router', /\breact[\s-]?router\b/i],
+  ['Vue.js', /\bvue(\.?js)?\b/i],
+  ['Angular', /\bangular\b/i],
+  ['Svelte', /\bsvelte\b/i],
+  ['JavaScript', /\bjavascript\b|\bes6\b|\bes2015\b|\bvanilla js\b/i],
+  ['TypeScript', /\btypescript\b/i],
+  ['Node.js', /\bnode(\.?js)?\b/i],
+  ['Express.js', /\bexpress(\.?js)?\b/i],
+  ['Nest.js', /\bnest\.?js\b/i],
+  ['REST API', /\brest(ful)?\b/i],
+  ['GraphQL', /\bgraphql\b/i],
+  ['WebSockets', /\bweb[\s-]?socket|socket\.io/i],
+  ['Microservices', /\bmicroservice/i],
+  ['MongoDB', /\bmongo(db)?\b/i],
+  ['Mongoose', /\bmongoose\b/i],
+  ['PostgreSQL', /\bpostgre(s|sql)?\b/i],
+  ['MySQL', /\bmy[\s-]?sql\b/i],
+  ['SQL', /\bsql\b/i],
+  ['Redis', /\bredis\b/i],
+  ['Elasticsearch', /\belastic[\s-]?search\b/i],
+  ['JWT', /\bjwt\b|json web token/i],
+  ['OAuth', /\boauth\b/i],
+  ['Docker', /\bdocker\b/i],
+  ['Kubernetes', /\bkubernetes\b|\bk8s\b/i],
+  ['CI/CD', /\bci\/?cd\b|continuous (integration|deployment)/i],
+  ['GitHub Actions', /\bgithub actions\b/i],
+  ['Jenkins', /\bjenkins\b/i],
+  ['Terraform', /\bterraform\b/i],
+  ['Git', /\bgit(hub|lab)?\b/i],
+  ['AWS', /\baws\b|amazon web services/i],
+  ['Azure', /\bazure\b/i],
+  ['GCP', /\bgcp\b|google cloud/i],
+  ['HTML', /\bhtml5?\b/i],
+  ['CSS', /\bcss3?\b/i],
+  ['Tailwind CSS', /\btailwind\b/i],
+  ['Sass', /\bsass\b|\bscss\b/i],
+  ['Bootstrap', /\bbootstrap\b/i],
+  ['Material UI', /\bmaterial[\s-]?ui\b|\bmui\b/i],
+  ['Vite', /\bvite\b/i],
+  ['Webpack', /\bwebpack\b/i],
+  ['Jest', /\bjest\b/i],
+  ['Vitest', /\bvitest\b/i],
+  ['React Testing Library', /react testing library/i],
+  ['Cypress', /\bcypress\b/i],
+  ['Playwright', /\bplaywright\b/i],
+  ['Python', /\bpython\b/i],
+  ['Java', /\bjava\b(?!script)/i],
+  ['C#', /(^|[^a-z])c#/i],
+  ['C++', /(^|[^a-z])c\+\+/i],
+  ['PHP', /\bphp\b/i],
+  ['Go', /\bgolang\b|\bgo lang\b/i],
+  ['Ruby on Rails', /\bruby on rails\b|\brails\b/i],
+  ['Django', /\bdjango\b/i],
+  ['Flask', /\bflask\b/i],
+  ['Spring Boot', /\bspring( boot)?\b/i],
+  ['.NET', /\.net\b|\bdotnet\b/i],
+  ['React Native', /\breact native\b/i],
+  ['Flutter', /\bflutter\b/i],
+  ['Kafka', /\bkafka\b/i],
+  ['RabbitMQ', /\brabbitmq\b/i],
+  ['Nginx', /\bnginx\b/i],
+  ['Linux', /\blinux\b/i],
+  ['Agile / Scrum', /\bagile\b|\bscrum\b|\bkanban\b/i],
+  ['LLM', /\bllm\b|large language model/i],
+  ['RAG', /\brag\b|retrieval[\s-]?augmented/i],
+];
+const SKILL_MAP = Object.fromEntries(SKILL_DEFS);
+
+// Canonical skills found in a block of text (résumé, job description, …).
+export function detectSkills(text) {
+  if (!text) return [];
+  const hay = ` ${String(text)} `;
+  return SKILL_DEFS.filter(([, re]) => re.test(hay)).map(([name]) => name);
+}
+
+// Match a job against the user's skills.
+// Primary: of the skills this job mentions, what % do you have? (+ which are missing)
+// Fallback (job text too thin to detect anything): count how many of your skills appear.
 export function matchScore(job, skills) {
-  if (!skills || !skills.length) return { score: null, matched: [] };
-  const hay = `${job.title || ''} ${job.company || ''} ${(job.tags || []).join(' ')} ${job.description || ''} ${job.employmentType || ''}`.toLowerCase();
+  if (!skills || !skills.length) return { score: null, matched: [], missing: [] };
+  const jobText = `${job.title || ''} ${(job.tags || []).join(' ')} ${job.description || ''}`;
+  const jobSkills = detectSkills(jobText);
+  const myHay = ` ${skills.join(' ')} `;
+
+  if (jobSkills.length) {
+    const matched = [];
+    const missing = [];
+    for (const name of jobSkills) {
+      (SKILL_MAP[name].test(myHay) ? matched : missing).push(name);
+    }
+    const score = Math.round((matched.length / jobSkills.length) * 100);
+    return { score, matched, missing };
+  }
+
+  // Thin description: fall back to counting the user's own skills that appear.
+  const hay = jobText.toLowerCase();
   const matched = [];
   for (const skill of skills) {
     const s = skill.trim();
     if (!s) continue;
     const esc = s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`, 'i');
-    if (re.test(hay)) matched.push(skill);
+    if (new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`, 'i').test(hay)) matched.push(skill);
   }
-  const TARGET = 8; // matching ~8 of your skills reads as a strong (100%) fit
-  const score = Math.min(100, Math.round((matched.length / TARGET) * 100));
-  return { score, matched };
+  const score = Math.min(100, Math.round((matched.length / 8) * 100));
+  return { score, matched, missing: [] };
 }
 
 export function scoreColor(score) {

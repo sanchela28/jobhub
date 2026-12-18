@@ -17,6 +17,7 @@ const userDataSchema = new mongoose.Schema(
     savedSearch: { type: mongoose.Schema.Types.Mixed, default: null }, // { keywords, exp, locationsText, cities }
     hidden: { type: [String], default: [] },                          // hidden job ids
     skills: { type: [String], default: [] },
+    resumeText: { type: String, default: '' },                        // for match scoring + interview prep
   },
   { timestamps: true }
 );

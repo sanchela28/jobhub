@@ -10,6 +10,7 @@ export async function getData(req, res) {
       savedSearch: doc.savedSearch || null,
       hidden: doc.hidden || [],
       skills: doc.skills || [],
+      resumeText: doc.resumeText || '',
       updatedAt: doc.updatedAt,
     });
   } catch (e) {
@@ -26,6 +27,7 @@ export async function putData(req, res) {
     if ('savedSearch' in req.body) update.savedSearch = req.body.savedSearch;
     if ('hidden' in req.body) update.hidden = Array.isArray(req.body.hidden) ? req.body.hidden : [];
     if ('skills' in req.body) update.skills = Array.isArray(req.body.skills) ? req.body.skills : [];
+    if ('resumeText' in req.body) update.resumeText = typeof req.body.resumeText === 'string' ? req.body.resumeText.slice(0, 50000) : '';
 
     const doc = await UserData.findOneAndUpdate(
       { userId: req.userId },
